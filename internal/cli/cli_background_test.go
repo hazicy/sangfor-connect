@@ -52,6 +52,19 @@ func TestBackgroundLifecycle(t *testing.T) {
 	testLifecycle(t, false)
 }
 
+// Exit before the parent completes the handshake to verify worker independence.
+func TestAgentLauncher(t *testing.T) {
+	n := len(os.Args)
+	if n < 6 || os.Args[n-4] != "--" {
+		t.Skip("launcher subprocess only")
+	}
+	label, socket, dir := os.Args[n-3], os.Args[n-2], os.Args[n-1]
+	args := []string{os.Args[0], "-test.run=^TestWorkerProcess$", "--", "_background", socket}
+	if err := daemon.LaunchAgent(label, args, filepath.Join(dir, "background.log"), dir); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestLaunchdLifecycle(t *testing.T) {
 	if runtime.GOOS != "darwin" || os.Getenv("TEST_ZJU_LAUNCHD") != "1" {
 		t.Skip("requires a macOS GUI launchd domain")
@@ -61,21 +74,32 @@ func TestLaunchdLifecycle(t *testing.T) {
 
 func testLifecycle(t *testing.T, launchd bool) {
 	t.Setenv("SCONNECT_PASSWORD", "do-not-inherit")
+	dir, err := os.MkdirTemp("/tmp", "sconnect-test-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(dir) })
+	label := fmt.Sprintf("com.sconnect.background.test.%d", os.Getpid())
+	if launchd {
+		t.Cleanup(func() { _ = exec.Command("launchctl", "bootout", fmt.Sprintf("gui/%d/%s", os.Getuid(), label)).Run() })
+	}
+	// Reuse the same registered agent after the launcher exits.
 	for _, fail := range []bool{false, true} {
-		dir := t.TempDir()
 		cfg := configs.Default()
 		cfg.ServerAddress = "gateway.example"
 		cfg.Protocol = "atrust"
 		cfg.Password = "only-through-socket"
 		cfg.DebugDump = fail
-		launch := func(exe, socket, tmp string, out *os.File, listener *net.UnixListener) error {
+		launch := func(exe, socket string, out *os.File, listener *net.UnixListener) error {
 			args := []string{exe, "-test.run=^TestWorkerProcess$", "--", "_background", socket}
 			if !launchd {
 				return daemon.DetachWorker(args, out, listener)
 			}
-			label := fmt.Sprintf("com.sconnect.background.test.%d.%t", os.Getpid(), fail)
-			t.Cleanup(func() { _ = exec.Command("launchctl", "bootout", fmt.Sprintf("gui/%d/%s", os.Getuid(), label)).Run() })
-			return daemon.LaunchAgent(label, args, out.Name(), tmp)
+			cmd := exec.Command(exe, "-test.run=^TestAgentLauncher$", "--", label, socket, dir)
+			if output, err := cmd.CombinedOutput(); err != nil {
+				return fmt.Errorf("%w: %s", err, output)
+			}
+			return nil
 		}
 		if err := daemon.LaunchWorker(dir, cfg, launch); err != nil {
 			b, _ := os.ReadFile(filepath.Join(dir, "background.log"))

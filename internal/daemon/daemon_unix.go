@@ -31,7 +31,7 @@ const (
 )
 
 // WorkerLauncher spawns the background worker process.
-type WorkerLauncher func(exe, socket, tmp string, out *os.File, listener *net.UnixListener) error
+type WorkerLauncher func(exe, socket string, out *os.File, listener *net.UnixListener) error
 
 func takeLock(dir, name string) (*os.File, error) {
 	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_RDWR, 0600)
@@ -57,11 +57,11 @@ func CheckStopped(dir string) error {
 	return f.Close()
 }
 
-// LaunchAgent bootstraps a temporary macOS launchd job for the worker.
+// LaunchAgent reuses a user agent and explicitly starts it with the startup socket as an argument.
 // The job has no login trigger, KeepAlive policy, credentials or proxy settings.
-func LaunchAgent(label string, args []string, logPath, tmp string) error {
+func LaunchAgent(label string, args []string, logPath, agentDir string) error {
 	domain := fmt.Sprintf("gui/%d", os.Getuid())
-	if err := exec.Command("launchctl", "print", domain).Run(); err != nil {
+	if err := os.MkdirAll(agentDir, 0755); err != nil {
 		return err
 	}
 	var b strings.Builder
@@ -78,25 +78,59 @@ func LaunchAgent(label string, args []string, logPath, tmp string) error {
 		escape(logPath)
 		b.WriteString("</string>")
 	}
-	b.WriteString("<key>RunAtLoad</key><true/><key>KeepAlive</key><false/><key>ExitTimeOut</key><integer>90</integer></dict></plist>")
-	path := filepath.Join(tmp, label+".plist")
-	if err := os.WriteFile(path, []byte(b.String()), 0600); err != nil {
+	b.WriteString("<key>RunAtLoad</key><false/><key>ThrottleInterval</key><integer>1</integer><key>KeepAlive</key><false/><key>ExitTimeOut</key><integer>90</integer></dict></plist>")
+	path := filepath.Join(agentDir, label+".plist")
+	target := domain + "/" + label
+	existing, err := os.ReadFile(path)
+	if err != nil || string(existing) != b.String() || exec.Command("launchctl", "print", target).Run() != nil {
+		if err := registerAgent(domain, target, path, b.String()); err != nil {
+			return err
+		}
+	}
+	if out, err := exec.Command("launchctl", "kickstart", target).CombinedOutput(); err != nil {
+		return fmt.Errorf("kickstart: %w: %s", err, out)
+	}
+	return nil
+}
+
+func registerAgent(domain, target, path, plist string) error {
+	if err := os.WriteFile(path, []byte(plist), 0600); err != nil {
 		return err
 	}
-	_ = exec.Command("launchctl", "bootout", domain+"/"+label).Run()
-	return exec.Command("launchctl", "bootstrap", domain, path).Run()
+	if exec.Command("launchctl", "print", target).Run() == nil {
+		if out, err := exec.Command("launchctl", "bootout", target).CombinedOutput(); err != nil {
+			return fmt.Errorf("bootout %s: %w: %s", target, err, out)
+		}
+		deadline := time.Now().Add(3 * time.Second)
+		for time.Now().Before(deadline) {
+			if exec.Command("launchctl", "print", target).Run() != nil {
+				break
+			}
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	if out, err := exec.Command("launchctl", "bootstrap", domain, path).CombinedOutput(); err != nil {
+		return fmt.Errorf("bootstrap %s: %w: %s", target, err, out)
+	}
+	return nil
 }
 
 // Launch starts the background proxy worker.
 func Launch(dir string, cfg configs.Config) error {
-	return LaunchWorker(dir, cfg, func(exe, socket, tmp string, out *os.File, listener *net.UnixListener) error {
+	return LaunchWorker(dir, cfg, func(exe, socket string, out *os.File, listener *net.UnixListener) error {
 		args := []string{exe, "_background", socket}
 		if runtime.GOOS == "darwin" {
-			if err := LaunchAgent(agentLabel, args, out.Name(), tmp); err == nil {
-				return nil
-			} else {
-				fmt.Fprintln(os.Stderr, "launchd unavailable, using detached worker:", err)
+			domain := fmt.Sprintf("gui/%d", os.Getuid())
+			if err := exec.Command("launchctl", "print", domain).Run(); err == nil {
+				home, err := os.UserHomeDir()
+				if err != nil {
+					return err
+				}
+				return LaunchAgent(agentLabel, args, out.Name(), filepath.Join(home, "Library", "LaunchAgents"))
+			} else if _, ok := err.(*exec.ExitError); !ok {
+				return err
 			}
+			fmt.Fprintln(os.Stderr, "launchd GUI domain unavailable, using detached worker")
 		}
 		return DetachWorker(args, out, listener)
 	})
@@ -129,19 +163,27 @@ func LaunchWorker(dir string, cfg configs.Config, launch WorkerLauncher) error {
 		return err
 	}
 	defer out.Close()
-	// Keep the macOS socket path below the sockaddr_un length limit.
-	tmp, err := os.MkdirTemp("/tmp", "sconnect-start-")
-	if err != nil {
-		return err
+	// The start lock serializes cleanup of stale sockets in the private runtime directory.
+	socket := filepath.Join(dir, "ready.sock")
+	if runtime.GOOS != "darwin" || len(socket) >= len(unix.RawSockaddrUnix{}.Path) {
+		// Long home paths cannot fit in sockaddr_un. Keep the fallback private.
+		tmp, err := os.MkdirTemp("/tmp", "sconnect-start-")
+		if err != nil {
+			return err
+		}
+		defer os.RemoveAll(tmp)
+		socket = filepath.Join(tmp, "ready")
+	} else if info, err := os.Lstat(socket); err == nil && info.Mode()&os.ModeSocket != 0 {
+		if err := os.Remove(socket); err != nil {
+			return err
+		}
 	}
-	defer os.RemoveAll(tmp)
-	socket := filepath.Join(tmp, "ready")
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
 	if err != nil {
 		return err
 	}
 	defer listener.Close()
-	if err := launch(exe, socket, tmp, out, listener); err != nil {
+	if err := launch(exe, socket, out, listener); err != nil {
 		return err
 	}
 	_ = listener.SetDeadline(time.Now().Add(15 * time.Second))

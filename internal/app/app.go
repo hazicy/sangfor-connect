@@ -89,17 +89,22 @@ func Run(conf configs.Config, hooks Hooks) int {
 	} else {
 		signals = append(signals, syscall.SIGHUP)
 	}
-	shutdown, stopSignals := signal.NotifyContext(context.Background(), signals...)
-	defer stopSignals()
-	if hooks.Stop != nil {
-		go func() {
-			select {
-			case <-hooks.Stop:
-				stopSignals()
-			case <-shutdown.Done():
-			}
-		}()
-	}
+	shutdown, cancelShutdown := context.WithCancel(context.Background())
+	defer cancelShutdown()
+	sigCh := make(chan os.Signal, 1)
+	signal.Notify(sigCh, signals...)
+	defer signal.Stop(sigCh)
+	go func() {
+		select {
+		case sig := <-sigCh:
+			log.Printf("Received signal %q, shutting down...", sig)
+			cancelShutdown()
+		case <-hooks.Stop:
+			log.Println("Received background stop command, shutting down...")
+			cancelShutdown()
+		case <-shutdown.Done():
+		}
+	}()
 
 	provider, err := GetProvider(conf.Protocol)
 	if err != nil {
@@ -313,7 +318,7 @@ func Run(conf configs.Config, hooks Hooks) int {
 	if shutdown.Err() == nil && hooks.NotifyReady != nil {
 		if err := hooks.NotifyReady(); err != nil {
 			log.Printf("Startup terminal disconnected: %v", err)
-			stopSignals()
+			cancelShutdown()
 		}
 	}
 	if runtime.GOOS == "windows" {

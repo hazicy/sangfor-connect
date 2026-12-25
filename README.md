@@ -9,7 +9,7 @@
 ## 特性
 
 - **双协议统一**：一套 CLI 同时支持 EasyConnect（含硬件指纹、L3 隧道自动恢复、网关 DNS、网关登出）与 aTrust（含会话持久化、自动刷新、安全登出）。
-- **开箱即用的后台管理**：内置 `configure / start / status / stop / logs / logout`（macOS / Linux），macOS 下使用临时 `launchd` 任务托管，无需配置系统登录项。
+- **开箱即用的后台管理**：内置 `configure / start / status / stop / logs / logout`（macOS / Linux），macOS 下首次启动时在 `~/Library/LaunchAgents/com.sconnect.background.plist` 注册用户任务，后续启动复用该任务，登录时不会自动连接 VPN。
 - **灵活的代理与分流**：支持 SOCKS5、HTTP、Shadowsocks、TCP/UDP 端口转发、gVisor 用户态协议栈及实验性 TUN 模式。
 - **多来源配置**：支持 CLI 参数、`config.toml` 配置文件以及 `SCONNECT_*` 环境变量。
 
