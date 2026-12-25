@@ -6,13 +6,13 @@ import (
 	"os"
 	"strings"
 
+	"github.com/hazicy/sangfor-connect/configs"
 	"github.com/knadh/koanf/parsers/toml/v2"
 	"github.com/knadh/koanf/providers/env/v2"
 	"github.com/knadh/koanf/providers/file"
 	"github.com/knadh/koanf/providers/posflag"
 	"github.com/knadh/koanf/providers/structs"
 	"github.com/knadh/koanf/v2"
-	"github.com/hazicy/sangfor-connect/configs"
 	"github.com/spf13/pflag"
 )
 
@@ -389,4 +389,3 @@ func printConciseUsage(flags *pflag.FlagSet, action string) {
 	}
 	fmt.Fprintln(os.Stderr, "\nRun with --help-all to see all advanced, protocol-specific, and debug options.")
 }
-

@@ -10,12 +10,12 @@ import (
 	"sync"
 	"syscall"
 
-	tun "github.com/mythologyli/sing-tun"
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/hook_func"
 	"github.com/hazicy/sangfor-connect/log"
-	"golang.org/x/sys/unix"
+	tun "github.com/mythologyli/sing-tun"
 	"go4.org/netipx"
+	"golang.org/x/sys/unix"
 )
 
 type Endpoint struct {

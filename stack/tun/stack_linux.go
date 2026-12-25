@@ -11,10 +11,10 @@ import (
 	"sync"
 	"syscall"
 
-	tun "github.com/mythologyli/sing-tun"
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/hook_func"
 	"github.com/hazicy/sangfor-connect/log"
+	tun "github.com/mythologyli/sing-tun"
 )
 
 type Endpoint struct {

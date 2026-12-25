@@ -10,8 +10,6 @@ import (
 	"net"
 	"sync"
 
-	"github.com/miekg/dns"
-	tun "github.com/mythologyli/sing-tun"
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/hook_func"
 	"github.com/hazicy/sangfor-connect/internal/ippool"
@@ -20,6 +18,8 @@ import (
 	"github.com/hazicy/sangfor-connect/internal/zctcpip"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/resolve"
+	"github.com/miekg/dns"
+	tun "github.com/mythologyli/sing-tun"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip/network/ipv4"
 	gvisorstack "gvisor.dev/gvisor/pkg/tcpip/stack"

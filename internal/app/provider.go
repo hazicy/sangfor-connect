@@ -27,9 +27,9 @@ import (
 	"github.com/hazicy/sangfor-connect/internal/session"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/underlay"
+	"go4.org/netipx"
 	"golang.org/x/crypto/pkcs12"
 	"net/netip"
-	"go4.org/netipx"
 )
 
 // ConnectDeps holds shared runtime dependencies for establishing a VPN session.

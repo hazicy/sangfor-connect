@@ -9,8 +9,8 @@ import (
 	"github.com/beevik/etree"
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/log"
-	"net/netip"
 	"go4.org/netipx"
+	"net/netip"
 )
 
 func (c *Client) parseLineListFromConfig(config string) error {

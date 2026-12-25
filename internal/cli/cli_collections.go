@@ -6,8 +6,8 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/knadh/koanf/v2"
 	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/knadh/koanf/v2"
 	"github.com/spf13/pflag"
 )
 
@@ -35,7 +35,6 @@ var collectionSpecs = []collectionSpec{
 	{collectionCustomDNS, "custom-dns", "CUSTOM_DNS", "Custom DNS lookup entries"},
 	{collectionProxyDomain, "custom-proxy-domain", "CUSTOM_PROXY_DOMAIN", "Domains which force use of the RVPN proxy"},
 }
-
 
 type collectionValue struct {
 	Value string
@@ -146,4 +145,3 @@ func parseProxyDomains(value string) []string {
 	}
 	return strings.Split(value, ",")
 }
-

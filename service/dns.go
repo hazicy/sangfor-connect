@@ -5,10 +5,10 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/miekg/dns"
 	"github.com/hazicy/sangfor-connect/internal/hook_func"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/resolve"
+	"github.com/miekg/dns"
 )
 
 type DNSServer struct {

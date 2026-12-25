@@ -9,8 +9,8 @@ import (
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
 	"github.com/hazicy/sangfor-connect/log"
-	"net/netip"
 	"go4.org/netipx"
+	"net/netip"
 )
 
 type ClientResource struct {
