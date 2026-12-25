@@ -84,6 +84,7 @@ func Default() Config {
 		DNSTTL:                  3600,
 		RemoteDNSServer:         "auto",
 		SecondaryDNSServer:      "auto",
+		AutoDetectInterface:     true,
 		LoginDomain:             "Radius",
 		UpdateBestNodesInterval: 300,
 		SessionRefreshInterval:  1800,

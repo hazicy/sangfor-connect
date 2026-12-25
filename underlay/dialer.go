@@ -106,6 +106,13 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	if d == nil {
 		return (&net.Dialer{}).DialContext(ctx, network, address)
 	}
+	if isLoopbackAddress(address) {
+		conn, err := (&net.Dialer{}).DialContext(ctx, network, address)
+		if err != nil {
+			return nil, err
+		}
+		return d.wrapCapture(conn), nil
+	}
 	interfaceName := d.ensureInterface(address)
 	d.mu.RLock()
 	autoDetect := d.autoDetect
