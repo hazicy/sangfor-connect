@@ -13,6 +13,7 @@ import (
 	"strings"
 
 	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/app"
 	"github.com/hazicy/sangfor-connect/internal/daemon"
 	"github.com/hazicy/sangfor-connect/internal/session"
 	"github.com/spf13/pflag"
@@ -193,7 +194,7 @@ func runCommand(action string, args []string) error {
 	if err := daemon.CheckStopped(dir); err != nil {
 		return err
 	}
-	if cfg.Password == "" && cfg.Username != "" && cfg.TwfID == "" && cfg.SID == "" && (cfg.AuthType == "" || cfg.AuthType == "auth/psw") {
+	if cfg.Password == "" && cfg.Username != "" && cfg.TwfID == "" && cfg.SID == "" && (cfg.AuthType == "" || cfg.AuthType == "auth/psw") && !app.HasRecoverableATrustSession(cfg) {
 		cfg.Password, err = promptPassword()
 		if err != nil {
 			return err

@@ -76,8 +76,8 @@ func validateConnectConfig(cfg configs.Config) error {
 		return nil
 	}
 	debugCredentialsPresent := cfg.SID != "" && cfg.DeviceID != "" && cfg.ResourceFile != ""
-	if !primaryCredentialsPresent && !debugCredentialsPresent {
-		return errors.New("ZJU Connect: missing required arguments")
+	if !primaryCredentialsPresent && !debugCredentialsPresent && !app.HasRecoverableATrustSession(cfg) {
+		return errors.New("sconnect: missing required arguments")
 	}
 	return nil
 }

@@ -121,6 +121,31 @@ func OpenSession(dir string, cfg configs.Config) (*SessionHandle, error) {
 	return &SessionHandle{Store: store, Protocol: protocol}, nil
 }
 
+// HasRecoverableATrustSession reports whether a saved aTrust session file for
+// cfg exists and contains non-empty cookies that can be reused without a password.
+func HasRecoverableATrustSession(cfg configs.Config) bool {
+	if cfg.Protocol != "atrust" {
+		return false
+	}
+	path := cfg.ClientDataFile
+	if path == "" {
+		dir, err := SessionDirectory("atrust")
+		if err != nil {
+			return false
+		}
+		path = ProfilePath(dir, cfg)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return false
+	}
+	var data auth.ClientAuthData
+	if err := json.Unmarshal(b, &data); err != nil {
+		return false
+	}
+	return len(data.Cookies) > 0
+}
+
 // SavedSessionPath locates the saved session file for cfg.
 func SavedSessionPath(dir string, cfg configs.Config) (string, error) {
 	if cfg.ClientDataFile != "" {
