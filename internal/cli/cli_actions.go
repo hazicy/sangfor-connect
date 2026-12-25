@@ -1,0 +1,181 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"os"
+
+	"github.com/hazicy/sangfor-connect/client/atrust"
+	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/app"
+	"github.com/spf13/pflag"
+)
+
+func zjuServerWorkaround(cfg *configs.Config) {
+	if cfg.Protocol == "atrust" && cfg.ServerAddress == "rvpn.zju.edu.cn" {
+		fmt.Println("ZJU Connect: set default aTrust server address to vpn.zju.edu.cn")
+		cfg.ServerAddress = "vpn.zju.edu.cn"
+	} else if cfg.Protocol == "easyconnect" && cfg.ServerAddress == "vpn.zju.edu.cn" {
+		fmt.Println("ZJU Connect: set default EasyConnect server address to rvpn.zju.edu.cn")
+		cfg.ServerAddress = "rvpn.zju.edu.cn"
+	}
+}
+
+func validateConfig(cfg configs.Config) error {
+	if cfg.Protocol != "easyconnect" && cfg.Protocol != "atrust" {
+		return fmt.Errorf("unsupported VPN protocol: %s", cfg.Protocol)
+	}
+	if cfg.ServerPort < 1 || cfg.ServerPort > 65535 {
+		return fmt.Errorf("invalid VPN server port: %d", cfg.ServerPort)
+	}
+	for _, forwarding := range cfg.PortForwardingList {
+		if forwarding.NetworkType == "" {
+			return errors.New("ZJU Connect: network type is not set")
+		}
+		if forwarding.BindAddress == "" {
+			return errors.New("ZJU Connect: bind address is not set")
+		}
+		if forwarding.RemoteAddress == "" {
+			return errors.New("ZJU Connect: remote address is not set")
+		}
+	}
+	for _, entry := range cfg.CustomDNSList {
+		if entry.HostName == "" {
+			return errors.New("ZJU Connect: host name is not set")
+		}
+		if entry.IP == "" {
+			return errors.New("ZJU Connect: IP is not set")
+		}
+	}
+	for _, domain := range cfg.CustomProxyDomain {
+		if !domainPattern.MatchString(domain) {
+			return fmt.Errorf("ZJU Connect: %s is not a valid domain", domain)
+		}
+	}
+	return nil
+}
+
+func validateConnectConfig(cfg configs.Config) error {
+	if cfg.Protocol == "easyconnect" {
+		if (cfg.Username == "" || cfg.Password == "") && cfg.TwfID == "" {
+			return errors.New("ZJU Connect: missing required arguments")
+		}
+		return nil
+	}
+
+	var primaryCredentialsPresent bool
+	switch cfg.AuthType {
+	case "auth/psw":
+		primaryCredentialsPresent = cfg.Username != "" && cfg.Password != ""
+	case "auth/smsCheckCode":
+		primaryCredentialsPresent = cfg.Phone != ""
+	default:
+		return nil
+	}
+	debugCredentialsPresent := cfg.SID != "" && cfg.DeviceID != "" && cfg.ResourceFile != ""
+	if !primaryCredentialsPresent && !debugCredentialsPresent {
+		return errors.New("ZJU Connect: missing required arguments")
+	}
+	return nil
+}
+
+func initialize(args []string) int {
+	options, flags, err := loadStartupOptions(args, os.Environ)
+	if err != nil {
+		if errors.Is(err, pflag.ErrHelp) {
+			return 0
+		}
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+
+	if options.ShowVersion {
+		fmt.Printf("sconnect %s\n", zjuConnectVersionString())
+		return 0
+	}
+
+	conf = options.Config
+	if options.Logout {
+		if conf.Protocol != "atrust" && conf.Protocol != "easyconnect" {
+			fmt.Fprintf(os.Stderr, "-logout is not supported by protocol %q\n", conf.Protocol)
+			return 1
+		}
+		path := conf.ClientDataFile
+		if path == "" {
+			dir, err := app.SessionDirectory(conf.Protocol)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+			path, err = app.SavedSessionPath(dir, conf)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, err)
+				return 1
+			}
+		}
+		err := app.LogoutFile(conf, path, nil)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Logout failed:", err)
+			return 1
+		}
+		fmt.Printf("Saved %s session cleared.\n", conf.Protocol)
+		return 0
+	}
+	if options.AuthInfo {
+		if conf.Protocol != "atrust" {
+			fmt.Fprintln(os.Stderr, "Auth info is only supported by the atrust protocol")
+			return 1
+		}
+		log.SetOutput(io.Discard)
+		info, err := atrust.GetAuthInfoList(conf.ServerAddress, conf.ServerPort, conf.BindInterface, conf.AutoDetectInterface, conf.LocalDNSServer, conf.DebugTLSLogFile)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Get auth info list error:", err)
+			return 1
+		}
+		jsonInfo, err := json.Marshal(info)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, "Error marshaling auth info:", err)
+			return 1
+		}
+		fmt.Println(string(jsonInfo))
+		return 0
+	}
+
+	if options.TrustDevice || options.UntrustDevice {
+		if conf.Protocol != "atrust" {
+			fmt.Fprintln(os.Stderr, "Trust/Untrust device is only supported by the atrust protocol")
+			return 1
+		}
+		if conf.ClientDataFile == "" {
+			fmt.Fprintln(os.Stderr, "Client data file is required for trust/untrust device")
+			return 1
+		}
+		clientData, err := os.ReadFile(conf.ClientDataFile)
+		if err != nil {
+			log.Printf("Read client data file error: %s", err)
+			return 1
+		}
+		if err := atrust.SetTrusted(conf.ServerAddress, conf.ServerPort, clientData, options.TrustDevice, conf.BindInterface, conf.AutoDetectInterface, conf.LocalDNSServer, conf.DebugTLSLogFile); err != nil {
+			fmt.Fprintln(os.Stderr, "Trust/Untrust device error:", err)
+			return 1
+		}
+		if options.TrustDevice {
+			log.Println("Device trusted successfully")
+		} else {
+			log.Println("Device untrusted successfully")
+		}
+		return 0
+	}
+
+	if err := validateConnectConfig(conf); err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintln(os.Stderr, "Please see: https://github.com/hazicy/sangfor-connect")
+		fmt.Fprintln(os.Stderr, "\nUsage:")
+		flags.PrintDefaults()
+		return 1
+	}
+	return -1
+}

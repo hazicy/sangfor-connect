@@ -1,0 +1,411 @@
+//go:build !tun && (darwin || linux)
+
+package daemon
+
+import (
+	"bufio"
+	"encoding/json"
+	"encoding/xml"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+
+	"github.com/hazicy/sangfor-connect/client/authchallenge"
+	"github.com/hazicy/sangfor-connect/configs"
+	"golang.org/x/sys/unix"
+)
+
+const (
+	agentLabel = "com.sconnect.background"
+	envPrefix  = "SCONNECT_"
+)
+
+// WorkerLauncher spawns the background worker process.
+type WorkerLauncher func(exe, socket, tmp string, out *os.File, listener *net.UnixListener) error
+
+func takeLock(dir, name string) (*os.File, error) {
+	f, err := os.OpenFile(filepath.Join(dir, name), os.O_CREATE|os.O_RDWR, 0600)
+	if err != nil {
+		return nil, err
+	}
+	if err = unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
+		f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// CheckStopped returns an error if a background proxy is already running or starting.
+func CheckStopped(dir string) error {
+	f, err := takeLock(dir, "background.lock")
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		return errors.New("background proxy already starting or running")
+	}
+	if err != nil {
+		return err
+	}
+	return f.Close()
+}
+
+// LaunchAgent bootstraps a temporary macOS launchd job for the worker.
+// The job has no login trigger, KeepAlive policy, credentials or proxy settings.
+func LaunchAgent(label string, args []string, logPath, tmp string) error {
+	domain := fmt.Sprintf("gui/%d", os.Getuid())
+	if err := exec.Command("launchctl", "print", domain).Run(); err != nil {
+		return err
+	}
+	var b strings.Builder
+	escape := func(s string) { _ = xml.EscapeText(&b, []byte(s)) }
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>` + label + `</string><key>ProgramArguments</key><array>`)
+	for _, arg := range args {
+		b.WriteString("<string>")
+		escape(arg)
+		b.WriteString("</string>")
+	}
+	b.WriteString("</array>")
+	for _, key := range []string{"StandardOutPath", "StandardErrorPath"} {
+		b.WriteString("<key>" + key + "</key><string>")
+		escape(logPath)
+		b.WriteString("</string>")
+	}
+	b.WriteString("<key>RunAtLoad</key><true/><key>KeepAlive</key><false/><key>ExitTimeOut</key><integer>90</integer></dict></plist>")
+	path := filepath.Join(tmp, label+".plist")
+	if err := os.WriteFile(path, []byte(b.String()), 0600); err != nil {
+		return err
+	}
+	_ = exec.Command("launchctl", "bootout", domain+"/"+label).Run()
+	return exec.Command("launchctl", "bootstrap", domain, path).Run()
+}
+
+// Launch starts the background proxy worker.
+func Launch(dir string, cfg configs.Config) error {
+	return LaunchWorker(dir, cfg, func(exe, socket, tmp string, out *os.File, listener *net.UnixListener) error {
+		args := []string{exe, "_background", socket}
+		if runtime.GOOS == "darwin" {
+			if err := LaunchAgent(agentLabel, args, out.Name(), tmp); err == nil {
+				return nil
+			} else {
+				fmt.Fprintln(os.Stderr, "launchd unavailable, using detached worker:", err)
+			}
+		}
+		return DetachWorker(args, out, listener)
+	})
+}
+
+// LaunchWorker coordinates locking, socket handoff, and startup readiness with a custom launcher.
+func LaunchWorker(dir string, cfg configs.Config, launch WorkerLauncher) error {
+	guard, err := takeLock(dir, "start.lock")
+	if errors.Is(err, unix.EWOULDBLOCK) {
+		return errors.New("another background start is in progress")
+	}
+	if err != nil {
+		return err
+	}
+	defer guard.Close()
+	if err = CheckStopped(dir); err != nil {
+		return err
+	}
+	exe, err := os.Executable()
+	if err != nil {
+		return err
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	logPath := filepath.Join(dir, "background.log")
+	out, err := os.OpenFile(logPath, os.O_CREATE|os.O_WRONLY|os.O_APPEND, 0600)
+	if err != nil {
+		return err
+	}
+	defer out.Close()
+	// Keep the macOS socket path below the sockaddr_un length limit.
+	tmp, err := os.MkdirTemp("/tmp", "sconnect-start-")
+	if err != nil {
+		return err
+	}
+	defer os.RemoveAll(tmp)
+	socket := filepath.Join(tmp, "ready")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: socket, Net: "unix"})
+	if err != nil {
+		return err
+	}
+	defer listener.Close()
+	if err := launch(exe, socket, tmp, out, listener); err != nil {
+		return err
+	}
+	_ = listener.SetDeadline(time.Now().Add(15 * time.Second))
+	conn, err := listener.AcceptUnix()
+	if err != nil {
+		return fmt.Errorf("worker did not start, check %s: %w", logPath, err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Minute))
+	if err = json.NewEncoder(conn).Encode(workerConfig{cfg, cwd, dir}); err != nil {
+		return err
+	}
+	return awaitReady(conn, logPath)
+}
+
+// DetachWorker spawns a detached child process stripped of SCONNECT_* env vars.
+func DetachWorker(args []string, out *os.File, listener *net.UnixListener) error {
+	cmd := exec.Command(args[0], args[1:]...)
+	cmd.Stdout, cmd.Stderr = out, out
+	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	for _, pair := range os.Environ() {
+		if !strings.HasPrefix(pair, envPrefix) {
+			cmd.Env = append(cmd.Env, pair)
+		}
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait(); listener.Close() }()
+	return nil
+}
+
+type workerConfig struct {
+	Config   configs.Config
+	Cwd, Dir string
+}
+
+type startupEvent struct {
+	Prompt string
+	Read   bool
+	PID    int
+}
+
+func awaitReady(conn net.Conn, logPath string) error {
+	decoder := json.NewDecoder(conn)
+	input := bufio.NewReader(os.Stdin)
+	for {
+		var event startupEvent
+		if err := decoder.Decode(&event); err != nil {
+			return fmt.Errorf("background startup failed, check %s: %w", logPath, err)
+		}
+		switch {
+		case event.PID > 1:
+			fmt.Printf("Proxy started in background (PID %d). Log: %s\n", event.PID, logPath)
+			return nil
+		case event.Read:
+			line, err := input.ReadString('\n')
+			if err != nil {
+				return err
+			}
+			if _, err = io.WriteString(conn, line); err != nil {
+				return err
+			}
+		default:
+			fmt.Fprint(os.Stderr, event.Prompt)
+		}
+	}
+}
+
+// Forward interactive authentication prompts only to the starting terminal.
+type startupChannel struct {
+	net.Conn
+	events *json.Encoder
+}
+
+func (s *startupChannel) Write(b []byte) (int, error) {
+	if err := s.events.Encode(startupEvent{Prompt: string(b)}); err != nil {
+		return 0, err
+	}
+	return len(b), nil
+}
+
+func (s *startupChannel) Read(b []byte) (int, error) {
+	if err := s.events.Encode(startupEvent{Read: true}); err != nil {
+		return 0, err
+	}
+	return s.Conn.Read(b)
+}
+
+var worker *backgroundWorker
+
+type backgroundWorker struct {
+	lock     *os.File
+	startup  *startupChannel
+	listener *net.UnixListener
+	tmp      string
+	stop     chan struct{}
+	done     chan struct{}
+	result   string
+	ready    atomic.Bool
+	requests sync.WaitGroup
+	stopOnce sync.Once
+	stopped  chan struct{}
+	status   string
+}
+
+// Initialize connects a spawned worker to its launcher socket and returns the received config.
+func Initialize(args []string) (configs.Config, error) {
+	if len(args) != 1 {
+		return configs.Config{}, errors.New("invalid worker arguments")
+	}
+	conn, err := net.DialTimeout("unix", args[0], 5*time.Second)
+	if err != nil {
+		return configs.Config{}, err
+	}
+	_ = conn.SetDeadline(time.Now().Add(5 * time.Minute))
+	var options workerConfig
+	if err = json.NewDecoder(conn).Decode(&options); err != nil {
+		return configs.Config{}, err
+	}
+	if err = os.Chdir(options.Cwd); err != nil {
+		return configs.Config{}, err
+	}
+	lock, err := takeLock(options.Dir, "background.lock")
+	if err != nil {
+		return configs.Config{}, err
+	}
+	tmp, err := os.MkdirTemp("/tmp", "sconnect-worker-")
+	if err != nil {
+		return configs.Config{}, err
+	}
+	path := filepath.Join(tmp, "control")
+	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
+	if err != nil {
+		return configs.Config{}, err
+	}
+	if err = lock.Truncate(0); err != nil {
+		return configs.Config{}, err
+	}
+	if _, err = lock.WriteString(path); err != nil {
+		return configs.Config{}, err
+	}
+	cfg := options.Config
+	worker = &backgroundWorker{
+		lock: lock, listener: listener, tmp: tmp,
+		startup: &startupChannel{conn, json.NewEncoder(conn)},
+		stop:    make(chan struct{}), done: make(chan struct{}), stopped: make(chan struct{}),
+		status: fmt.Sprintf("PID %d, %s, SOCKS5 %s, HTTP %s", os.Getpid(), cfg.Protocol, cfg.SocksBind, cfg.HTTPBind),
+	}
+	go worker.serve()
+	return cfg, nil
+}
+
+// Challenge returns the interactive challenge handler forwarded to the starting terminal.
+func Challenge() authchallenge.Handler {
+	if worker == nil {
+		return nil
+	}
+	return authchallenge.NewCLIHandler(authchallenge.CLIOptions{Input: worker.startup, Output: worker.startup})
+}
+
+// Control sends a status or stop command to the running background worker.
+func Control(dir, action string) error {
+	f, err := takeLock(dir, "background.lock")
+	if err == nil {
+		f.Close()
+		fmt.Println("Background proxy is not running.")
+		return nil
+	}
+	if !errors.Is(err, unix.EWOULDBLOCK) {
+		return err
+	}
+	path, err := os.ReadFile(filepath.Join(dir, "background.lock"))
+	if err != nil {
+		return err
+	}
+	conn, err := net.DialTimeout("unix", string(path), 2*time.Second)
+	if err != nil {
+		return fmt.Errorf("background service is starting or stopping: %w", err)
+	}
+	defer conn.Close()
+	_ = conn.SetDeadline(time.Now().Add(90 * time.Second))
+	if _, err = fmt.Fprintln(conn, action); err != nil {
+		return err
+	}
+	text, err := bufio.NewReader(conn).ReadString('\n')
+	if err != nil {
+		return fmt.Errorf("background response unavailable, check background.log: %w", err)
+	}
+	if strings.HasPrefix(text, "error:") {
+		return errors.New(strings.TrimSpace(text))
+	}
+	fmt.Print(text)
+	return nil
+}
+
+func (w *backgroundWorker) serve() {
+	defer close(w.stopped)
+	for {
+		conn, err := w.listener.Accept()
+		if err != nil {
+			return
+		}
+		w.requests.Add(1)
+		go func() {
+			defer w.requests.Done()
+			defer conn.Close()
+			_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+			_ = conn.SetWriteDeadline(time.Now().Add(90 * time.Second))
+			line, err := bufio.NewReader(io.LimitReader(conn, 32)).ReadString('\n')
+			if err != nil {
+				return
+			}
+			switch line {
+			case "status\n":
+				state := "starting"
+				if w.ready.Load() {
+					state = "running"
+				}
+				select {
+				case <-w.stop:
+					state = "stopping"
+				default:
+				}
+				fmt.Fprintf(conn, "Background proxy is %s (%s).\n", state, w.status)
+			case "stop\n":
+				w.stopOnce.Do(func() { close(w.stop); w.startup.Close() })
+				<-w.done
+				fmt.Fprintln(conn, w.result)
+			}
+		}()
+	}
+}
+
+// Stop returns a channel closed when the worker is asked to stop.
+func Stop() <-chan struct{} {
+	if worker == nil {
+		return nil
+	}
+	return worker.stop
+}
+
+// NotifyReady informs the launcher that the background proxy is up.
+func NotifyReady() error {
+	if worker == nil {
+		return nil
+	}
+	defer worker.startup.Close()
+	worker.ready.Store(true)
+	return worker.startup.events.Encode(startupEvent{PID: os.Getpid()})
+}
+
+// Complete finishes the background worker lifecycle and reports result to any waiting stop caller.
+func Complete(result string) {
+	if worker == nil {
+		return
+	}
+	w := worker
+	w.listener.Close()
+	<-w.stopped
+	w.result = result
+	close(w.done)
+	w.requests.Wait()
+	w.startup.Close()
+	os.Remove(w.tmp)
+	w.lock.Close()
+}

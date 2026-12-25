@@ -1,0 +1,149 @@
+//go:build !tun && (darwin || linux)
+
+package cli
+
+import (
+	"fmt"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/app"
+	"github.com/hazicy/sangfor-connect/internal/daemon"
+)
+
+// This helper is re-executed in a separate session, without making VPN calls.
+func TestWorkerProcess(t *testing.T) {
+	n := len(os.Args)
+	if n < 3 || os.Args[n-2] != "_background" {
+		return
+	}
+	cfg, err := daemon.Initialize(os.Args[n-1:])
+	if err != nil {
+		t.Fatal(err)
+	}
+	conf = cfg
+	if conf.ServerAddress != "gateway.example" || conf.Password != "only-through-socket" || os.Getenv("SCONNECT_PASSWORD") != "" {
+		t.Fatal("worker configuration")
+	}
+	if err := daemon.NotifyReady(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-daemon.Stop():
+		cache, err := app.OpenSession(t.TempDir(), conf)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = cache.Save([]byte("{}"))
+		daemon.Complete(cache.StopResult(conf, !conf.DebugDump))
+	case <-time.After(10 * time.Second):
+		t.Fatal("worker stop timed out")
+	}
+}
+
+func TestBackgroundLifecycle(t *testing.T) {
+	testLifecycle(t, false)
+}
+
+func TestLaunchdLifecycle(t *testing.T) {
+	if runtime.GOOS != "darwin" || os.Getenv("TEST_ZJU_LAUNCHD") != "1" {
+		t.Skip("requires a macOS GUI launchd domain")
+	}
+	testLifecycle(t, true)
+}
+
+func testLifecycle(t *testing.T, launchd bool) {
+	t.Setenv("SCONNECT_PASSWORD", "do-not-inherit")
+	for _, fail := range []bool{false, true} {
+		dir := t.TempDir()
+		cfg := configs.Default()
+		cfg.ServerAddress = "gateway.example"
+		cfg.Protocol = "atrust"
+		cfg.Password = "only-through-socket"
+		cfg.DebugDump = fail
+		launch := func(exe, socket, tmp string, out *os.File, listener *net.UnixListener) error {
+			args := []string{exe, "-test.run=^TestWorkerProcess$", "--", "_background", socket}
+			if !launchd {
+				return daemon.DetachWorker(args, out, listener)
+			}
+			label := fmt.Sprintf("com.sconnect.background.test.%d.%t", os.Getpid(), fail)
+			t.Cleanup(func() { _ = exec.Command("launchctl", "bootout", fmt.Sprintf("gui/%d/%s", os.Getuid(), label)).Run() })
+			return daemon.LaunchAgent(label, args, out.Name(), tmp)
+		}
+		if err := daemon.LaunchWorker(dir, cfg, launch); err != nil {
+			b, _ := os.ReadFile(filepath.Join(dir, "background.log"))
+			t.Fatalf("launch: %v %s", err, b)
+		}
+		if err := daemon.CheckStopped(dir); err == nil {
+			t.Fatal("duplicate start permitted")
+		}
+		if err := daemon.Control(dir, "status"); err != nil {
+			t.Fatal(err)
+		}
+		err := daemon.Control(dir, "stop")
+		if (err != nil) != fail || (fail && !strings.Contains(err.Error(), "unconfirmed")) {
+			t.Fatalf("stop: %v", err)
+		}
+		deadline := time.Now().Add(time.Second)
+		for daemon.CheckStopped(dir) != nil && time.Now().Before(deadline) {
+			time.Sleep(time.Millisecond * 10)
+		}
+		if err := daemon.CheckStopped(dir); err != nil {
+			t.Fatal(err)
+		}
+		if err := daemon.Control(dir, "stop"); err != nil {
+			t.Fatal(err)
+		}
+		b, err := os.ReadFile(filepath.Join(dir, "background.log"))
+		if err != nil || strings.Contains(string(b), cfg.Password) {
+			t.Error("unexpected log content")
+		}
+	}
+}
+
+func TestBackgroundProfile(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("HOME", dir)
+	t.Setenv("XDG_CONFIG_HOME", dir)
+	for _, s := range os.Environ() {
+		if strings.HasPrefix(s, envPrefix) {
+			k, _, _ := strings.Cut(s, "=")
+			t.Setenv(k, "")
+			os.Unsetenv(k)
+		}
+	}
+	t.Setenv("SCONNECT_PASSWORD", "not-saved")
+	args := []string{"-protocol", "atrust", "-server", "gateway.example", "-username", "alice", "-login-domain", "example", "-auth-type", "auth/psw"}
+	if err := runCommand("configure", args); err != nil {
+		t.Fatal(err)
+	}
+	path, err := profileFilePath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	st, err := os.Stat(path)
+	if err != nil || st.Mode().Perm() != 0600 {
+		t.Fatal("expected private profile", err)
+	}
+	cfg := configs.Default()
+	if err := applyProfile(path, &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Protocol != "atrust" || cfg.Password != "" || cfg.Username != "alice" || cfg.ServerAddress != "gateway.example" || cfg.LoginDomain != "example" || cfg.AuthType != "auth/psw" {
+		t.Error("incorrect profile")
+	}
+	if err := runCommand("configure", []string{"-username", "x"}); err == nil {
+		t.Fatal("missing server accepted")
+	}
+	opt, _, err := loadCommandOptions(nil, func() []string { return nil }, "start")
+	if err != nil || opt.Config.SocksBind != "127.0.0.1:1080" || opt.Config.HTTPBind != "127.0.0.1:1081" {
+		t.Error("background bind defaults", err)
+	}
+}
