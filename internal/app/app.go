@@ -83,7 +83,13 @@ func Run(conf configs.Config, hooks Hooks) int {
 		log.Printf("TLS key logging enabled: %s", conf.DebugTLSLogFile)
 	}
 
-	shutdown, stopSignals := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM, syscall.SIGHUP)
+	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
+	if hooks.Stop != nil {
+		signal.Ignore(syscall.SIGHUP)
+	} else {
+		signals = append(signals, syscall.SIGHUP)
+	}
+	shutdown, stopSignals := signal.NotifyContext(context.Background(), signals...)
 	defer stopSignals()
 	if hooks.Stop != nil {
 		go func() {
