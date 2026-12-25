@@ -32,19 +32,14 @@ func (c *bufferedProxyConn) Read(p []byte) (int, error) {
 }
 
 func (d *Dialer) dialDirectWithoutProxy(ctx context.Context, network, addr string) (net.Conn, error) {
-	goDialer := &net.Dialer{}
-	goDial := goDialer.DialContext
 	log.Printf("%s -> DIRECT", addr)
-	return goDial(ctx, network, addr)
+	return d.directDial(ctx, network, addr)
 }
 
 // usedAddr maybe ip:port or hostname:port, it doesn't matter
 func (d *Dialer) dialDirectWithHTTPProxy(ctx context.Context, usedAddr string) (net.Conn, error) {
-	goDialer := &net.Dialer{}
-	goDial := goDialer.DialContext
-
 	log.Printf("%s -> PROXY[%s]", usedAddr, d.dialDirectHTTPProxy)
-	conn, err := goDial(ctx, "tcp", d.dialDirectHTTPProxy)
+	conn, err := d.directDial(ctx, "tcp", d.dialDirectHTTPProxy)
 	if err != nil {
 		return nil, err
 	}
@@ -119,11 +114,8 @@ func readHTTPProxyConnectResponse(conn net.Conn) (net.Conn, error) {
 }
 
 func (d *Dialer) dialDirectWithSocksProxy(ctx context.Context, network, usedAddr string, isIP bool) (net.Conn, error) {
-	goDialer := &net.Dialer{}
-	goDial := goDialer.DialContext
-
 	log.Printf("%s -> PROXY[%s]", usedAddr, d.dialDirectSocksProxy)
-	conn, err := goDial(ctx, "tcp", d.dialDirectSocksProxy)
+	conn, err := d.directDial(ctx, "tcp", d.dialDirectSocksProxy)
 	if err != nil {
 		return nil, err
 	}

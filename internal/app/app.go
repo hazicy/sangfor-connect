@@ -254,6 +254,7 @@ func Run(conf configs.Config, hooks Hooks) int {
 	go vpnStack.Run()
 
 	vpnDialer := dial.NewDialer(vpnStack, vpnResolver, ipResources, conf.ProxyAll, conf.DialDirectProxy)
+	vpnDialer.SetDirectDialer(underlayDialer.DialContext)
 
 	if conf.DNSServerBind != "" {
 		go service.ServeDNS(conf.DNSServerBind, localResolver)

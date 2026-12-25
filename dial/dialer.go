@@ -33,6 +33,21 @@ type Dialer struct {
 	alwaysUseVPN         bool
 	dialDirectHTTPProxy  string // format: "ip:port"
 	dialDirectSocksProxy string // WORKING IN PROCESS
+	directDialContext    func(ctx context.Context, network, address string) (net.Conn, error)
+}
+
+// SetDirectDialer overrides the underlying dialer used for DIRECT traffic
+// (e.g., an underlay.Dialer bound to the physical network interface to prevent
+// routing loops when a system TUN proxy forwards traffic to sconnect).
+func (d *Dialer) SetDirectDialer(fn func(ctx context.Context, network, address string) (net.Conn, error)) {
+	d.directDialContext = fn
+}
+
+func (d *Dialer) directDial(ctx context.Context, network, address string) (net.Conn, error) {
+	if d.directDialContext != nil {
+		return d.directDialContext(ctx, network, address)
+	}
+	return (&net.Dialer{}).DialContext(ctx, network, address)
 }
 
 // dialDirectIP need have a `hostAddr` parameter, which will be passed to PROXY. But `hostAddr` maybe empty, ipAddr never be empty.
