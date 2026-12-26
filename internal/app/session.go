@@ -15,8 +15,8 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client/atrust/auth"
 	"github.com/hazicy/sangfor-connect/internal/config"
-	"github.com/hazicy/sangfor-connect/internal/session"
 	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/session"
 )
 
 // SessionHandle wraps a persisted session store for a specific protocol.

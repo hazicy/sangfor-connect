@@ -10,7 +10,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/hazicy/sangfor-connect/client/atrust/auth"
 	"io"
 	"net"
 	"runtime"
@@ -20,6 +19,7 @@ import (
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client"
+	"github.com/hazicy/sangfor-connect/client/atrust/auth"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
 	"github.com/hazicy/sangfor-connect/internal/log"
 	"github.com/hazicy/sangfor-connect/internal/resolve"

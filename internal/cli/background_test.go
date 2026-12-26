@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/app"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/daemon"
 )
 

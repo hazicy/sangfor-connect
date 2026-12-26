@@ -13,8 +13,8 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/internal/tcpip"
 	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
 )
 
 const (

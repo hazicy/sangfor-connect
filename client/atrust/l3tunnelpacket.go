@@ -9,8 +9,8 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
-	"github.com/hazicy/sangfor-connect/internal/tcpip"
 	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
 )
 
 func (t *L3Tunnel) processIPV4(packet tcpip.IPv4Packet) error {

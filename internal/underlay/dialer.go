@@ -9,8 +9,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/internal/platformdialer"
 	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/platformdialer"
 	tun "github.com/mythologyli/sing-tun"
 	"github.com/sagernet/sing/common/logger"
 )

@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/internal/ping"
 	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/ping"
 )
 
 const pingNum = 3

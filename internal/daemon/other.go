@@ -12,10 +12,10 @@ import (
 var errBackgroundUnsupported = errors.New("background service is not supported on this platform")
 
 func Initialize([]string) (config.Config, error) { return config.Config{}, errBackgroundUnsupported }
-func CheckStopped(string) error                   { return errBackgroundUnsupported }
+func CheckStopped(string) error                  { return errBackgroundUnsupported }
 func Launch(string, config.Config) error         { return errBackgroundUnsupported }
-func Control(string, string) error                { return errBackgroundUnsupported }
-func Challenge() authchallenge.Handler            { return nil }
-func Stop() <-chan struct{}                       { return nil }
-func NotifyReady(func() string) error             { return nil }
-func Complete(string)                             {}
+func Control(string, string) error               { return errBackgroundUnsupported }
+func Challenge() authchallenge.Handler           { return nil }
+func Stop() <-chan struct{}                      { return nil }
+func NotifyReady(func() string) error            { return nil }
+func Complete(string)                            {}

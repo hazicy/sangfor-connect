@@ -13,8 +13,8 @@ import (
 	"testing"
 
 	"github.com/hazicy/sangfor-connect/client/atrust/auth"
-	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/app"
+	"github.com/hazicy/sangfor-connect/internal/config"
 )
 
 func TestSessionRecovery(t *testing.T) {
