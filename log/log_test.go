@@ -42,7 +42,7 @@ func TestLogLevelsAndNoColorForNonTTY(t *testing.T) {
 	Errorf("boom %s", "err")
 
 	got := output.String()
-	for _, want := range []string{"[INFO ] hello info", "[WARN ] watch warn", "[ERROR] boom err"} {
+	for _, want := range []string{"[INFO] hello info", "[WARN] watch warn", "[ERROR] boom err"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("output %q missing %q", got, want)
 		}

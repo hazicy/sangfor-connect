@@ -72,11 +72,11 @@ func levelTag(level Level, color bool) string {
 	case LevelDebug:
 		tag, ansi = "DEBUG", ansiMagenta
 	case LevelWarn:
-		tag, ansi = "WARN ", ansiYellow
+		tag, ansi = "WARN", ansiYellow
 	case LevelError:
 		tag, ansi = "ERROR", ansiRed
 	default:
-		tag, ansi = "INFO ", ansiCyan
+		tag, ansi = "INFO", ansiCyan
 	}
 	if !color {
 		return "[" + tag + "]"
