@@ -123,33 +123,6 @@ export all_proxy=socks5://127.0.0.1:1080
 - `sessions/<protocol>/`：按协议与账号隔离的会话缓存
 - `runtime/`：后台守护进程锁文件与 `background.log`
 
-## 进阶特性
-
-<details>
-<summary><b>aTrust 断线恢复与多节点选线</b></summary>
-
-- `sconnect status` 分别展示代理进程状态与各节点组的 L3 隧道健康状态。
-- 本机网络切换时自动触发探测并唤醒重连；已建立的 L3 隧道每帧读写超时为 30 秒。
-- 连续两次建连失败会触发共享测速选线（60 秒冷却）；将 `update_best_nodes_interval` 设为 `0` 可关闭定期与故障触发测速。
-
-</details>
-
-<details>
-<summary><b>内网 DNS 保护与分流</b></summary>
-
-- 启用远端 DNS 时，网关下发域名及此前解析到 VPN 私网段的域名（进程内记忆 24 小时）在隧道重连期间享有 8 秒等待与重试预算。
-- 失败时不会回退到直连或备用 DNS，防止内网域名解析泄露。
-
-</details>
-
-<details>
-<summary><b>macOS 后台机制与环境变量</b></summary>
-
-- 首次 `sconnect start` 会在 `~/Library/LaunchAgents/com.sconnect.background.plist` 注册可复用的用户任务，默认 `RunAtLoad=false`，开机或登录时不会自动连接 VPN。
-- 可通过 `SCONNECT_LANG` 指定上报给 aTrust 网关的语言（如 `zh-CN` / `en-US`）。
-
-</details>
-
 ## 致谢与许可
 
 - 本项目基于 [mythologyli/zju-connect](https://github.com/mythologyli/zju-connect) 二次开发，感谢上游作者与所有贡献者。

@@ -123,33 +123,6 @@ Layout:
 - `sessions/<protocol>/`: Protocol- and account-isolated session cache
 - `runtime/`: Background daemon lock files and `background.log`
 
-## Advanced
-
-<details>
-<summary><b>aTrust Recovery & Multi-Node Selection</b></summary>
-
-- `sconnect status` reports the proxy process and each node group's L3 tunnel separately.
-- Network changes trigger health checks and wake pending retries; established L3 tunnels enforce a 30s per-frame read/write deadline.
-- Two consecutive dial failures trigger a shared node speed test (60s cooldown). Set `update_best_nodes_interval = 0` to disable both periodic and failure-triggered checks.
-
-</details>
-
-<details>
-<summary><b>Split DNS Protection</b></summary>
-
-- With remote DNS enabled, gateway domain rules and hostnames previously resolved to private VPN ranges (cached in memory for 24h) share an 8s wait/retry budget during tunnel reconnection.
-- Queries never fall back to secondary DNS or direct dialing on failure, preventing internal hostname leaks.
-
-</details>
-
-<details>
-<summary><b>macOS LaunchAgent & Environment Variables</b></summary>
-
-- The first `sconnect start` registers a reusable user agent at `~/Library/LaunchAgents/com.sconnect.background.plist` with `RunAtLoad=false` (never auto-connects on login).
-- Set `SCONNECT_LANG` (e.g. `zh-CN` / `en-US`) to override the language reported to aTrust gateways.
-
-</details>
-
 ## Acknowledgments & License
 
 - Derived from [mythologyli/zju-connect](https://github.com/mythologyli/zju-connect). Thanks to the upstream author and all contributors.
