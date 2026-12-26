@@ -21,7 +21,6 @@ English · [简体中文](README.md)
 - **Unified Dual Protocol**: One CLI for both **aTrust** and **EasyConnect**, with session persistence, auto-recovery, and clean logout.
 - **Built-in Daemon Management**: Manage background connections effortlessly with `configure / start / status / stop / logs / logout` (macOS & Linux).
 - **Flexible Proxying**: Supports SOCKS5, HTTP, Shadowsocks, TCP/UDP port forwarding, split DNS, and experimental TUN mode.
-- **Layered Config & Clean Logs**: Configure via CLI flags, `config.toml`, or `SCONNECT_*` env vars. Logs feature leveled tags with automatic TTY coloring.
 
 ## Quick Start
 

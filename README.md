@@ -21,7 +21,6 @@
 - **双协议统一**：一套命令同时支持 **aTrust** 与 **EasyConnect**，内置会话持久化、自动重连与安全登出。
 - **极简后台管理**：内置 `configure / start / status / stop / logs / logout`，一条命令后台常驻（macOS / Linux）。
 - **灵活代理与分流**：支持 SOCKS5、HTTP、Shadowsocks、TCP/UDP 端口转发、内网 DNS 分流及实验性 TUN 模式。
-- **清晰的配置与日志**：支持 CLI 参数、`config.toml` 与 `SCONNECT_*` 环境变量；终端日志自动分级着色，写入文件自动去色。
 
 ## 快速上手
 
