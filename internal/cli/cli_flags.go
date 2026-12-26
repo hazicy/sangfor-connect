@@ -142,7 +142,7 @@ func loadCommandOptions(args []string, environ func() []string, action string) (
 	}
 	if helpAll, _ := flags.GetBool("help-all"); helpAll {
 		fmt.Fprintln(os.Stderr, "Usage: sconnect [configure|start|status|stop|logs|logout] [options]")
-		fmt.Fprintln(os.Stderr, "Without a command, run in the foreground. Background commands support macOS and Linux.")
+		fmt.Fprintln(os.Stderr, "Without a command, run in the foreground.")
 		fmt.Fprintln(os.Stderr)
 		flags.PrintDefaults()
 		return startupOptions{}, flags, pflag.ErrHelp
@@ -359,7 +359,7 @@ func configKeyForFlag(name string) (string, bool) {
 
 func printConciseUsage(flags *pflag.FlagSet, action string) {
 	fmt.Fprintln(os.Stderr, "Usage: sconnect [configure|start|status|stop|logs|logout] [options]")
-	fmt.Fprintln(os.Stderr, "Without a command, run in the foreground. Background commands support macOS and Linux.")
+	fmt.Fprintln(os.Stderr, "Without a command, run in the foreground.")
 	fmt.Fprintln(os.Stderr, "\nCommands:")
 	fmt.Fprintln(os.Stderr, "  configure   Save default VPN profile (use --save-password to store password)")
 	fmt.Fprintln(os.Stderr, "  start       Start the proxy in the background")

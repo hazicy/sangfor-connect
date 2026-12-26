@@ -19,7 +19,7 @@ English · [简体中文](README.md)
 ## Features
 
 - **Unified Dual Protocol**: One CLI for both **aTrust** and **EasyConnect**, with session persistence, auto-recovery, and clean logout.
-- **Built-in Daemon Management**: Manage background connections effortlessly with `configure / start / status / stop / logs / logout` (macOS & Linux).
+- **Built-in Daemon Management**: Manage background connections effortlessly with `configure / start / status / stop / logs / logout` (macOS, Linux & Windows).
 - **Flexible Proxying**: Supports SOCKS5, HTTP, Shadowsocks, TCP/UDP port forwarding, split DNS, and experimental TUN mode.
 
 ## Quick Start
@@ -83,7 +83,7 @@ export all_proxy=socks5://127.0.0.1:1080
 
 Configuration can be layered via CLI flags, `--config config.toml`, and `SCONNECT_*` environment variables. See [config.toml.example](config.toml.example) for a full reference.
 
-Default data directory (macOS: `~/Library/Application Support/sconnect/`, Linux: `~/.config/sconnect/`):
+Default data directory (macOS: `~/Library/Application Support/sconnect/`, Linux: `~/.config/sconnect/`, Windows: `%AppData%\sconnect\`):
 
 - `profile.json`: Saved default profile from `sconnect configure`
 - `sessions/<protocol>/`: Protocol-isolated session cache

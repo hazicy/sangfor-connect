@@ -1,4 +1,4 @@
-//go:build !tun && !darwin && !linux
+//go:build !tun && !darwin && !linux && !windows
 
 package daemon
 
@@ -9,7 +9,7 @@ import (
 	"github.com/hazicy/sangfor-connect/configs"
 )
 
-var errBackgroundUnsupported = errors.New("background service requires macOS or Linux")
+var errBackgroundUnsupported = errors.New("background service is not supported on this platform")
 
 func Initialize([]string) (configs.Config, error) { return configs.Config{}, errBackgroundUnsupported }
 func CheckStopped(string) error                   { return errBackgroundUnsupported }
