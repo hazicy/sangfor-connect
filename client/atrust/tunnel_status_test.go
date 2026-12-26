@@ -29,6 +29,8 @@ func TestTunnelStatus(t *testing.T) {
 	if conn.metrics.rtt.Load() != 0 {
 		t.Fatal("data packet measured as a heartbeat")
 	}
+	sent := time.Now().Add(-5 * time.Millisecond)
+	conn.metrics.probe.Store(&sent)
 	conn.metrics.received(true)
 	check("[east]: connected", "Last received:", "heartbeat RTT:", "reconnects: 0")
 	conn.heartbeatTick(3)
