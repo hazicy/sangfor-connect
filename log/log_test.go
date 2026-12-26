@@ -51,3 +51,15 @@ func TestLogLevelsAndNoColorForNonTTY(t *testing.T) {
 		t.Fatalf("non-TTY output should not contain ANSI color codes: %q", got)
 	}
 }
+
+func TestColorizePlainLine(t *testing.T) {
+	line := "2026-12-26 16:45:00 [WARN] L3 tunnel disconnected"
+	colored := colorizePlainLine(line)
+	if !strings.Contains(colored, ansiYellow+"[WARN]"+ansiReset) || !strings.Contains(colored, ansiDim+"2026-12-26 16:45:00"+ansiReset) {
+		t.Fatalf("unexpected colored line: %q", colored)
+	}
+	var buf bytes.Buffer
+	if got := ColorizeLine(&buf, line); got != line {
+		t.Fatalf("non-TTY ColorizeLine = %q, want unchanged", got)
+	}
+}

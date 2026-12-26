@@ -16,6 +16,7 @@ import (
 	"github.com/hazicy/sangfor-connect/internal/app"
 	"github.com/hazicy/sangfor-connect/internal/daemon"
 	"github.com/hazicy/sangfor-connect/internal/session"
+	"github.com/hazicy/sangfor-connect/log"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 )
@@ -274,6 +275,10 @@ func printBackgroundLog(path string) error {
 		return err
 	}
 	lines := strings.Split(strings.TrimSuffix(string(b), "\n"), "\n")
-	fmt.Println(strings.Join(lines[max(0, len(lines)-100):], "\n"))
+	recent := lines[max(0, len(lines)-100):]
+	for i, line := range recent {
+		recent[i] = log.ColorizeLine(os.Stdout, line)
+	}
+	fmt.Println(strings.Join(recent, "\n"))
 	return nil
 }

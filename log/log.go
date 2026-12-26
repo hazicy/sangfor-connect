@@ -197,3 +197,35 @@ func DebugDumpHex(buf []byte) {
 func NewLogger(prefix string) *stdlog.Logger {
 	return stdlog.New(stdlog.Writer(), prefix, stdlog.LstdFlags)
 }
+
+// ColorizeLine highlights a plain-text log line when w is a color-capable terminal.
+func ColorizeLine(w io.Writer, line string) string {
+	if !shouldColor(w) {
+		return line
+	}
+	return colorizePlainLine(line)
+}
+
+func colorizePlainLine(line string) string {
+	if len(line) < 20 || line[4] != '-' || line[7] != '-' || line[10] != ' ' || line[13] != ':' || line[16] != ':' || line[19] != ' ' {
+		return line
+	}
+	ts := line[:19]
+	rest := line[20:]
+	for _, item := range []struct {
+		prefix string
+		level  Level
+	}{
+		{"[INFO]", LevelInfo},
+		{"[WARN]", LevelWarn},
+		{"[ERROR]", LevelError},
+		{"[DEBUG]", LevelDebug},
+		{"[INFO ]", LevelInfo},
+		{"[WARN ]", LevelWarn},
+	} {
+		if strings.HasPrefix(rest, item.prefix) {
+			return fmt.Sprintf("%s%s%s %s%s", ansiDim, ts, ansiReset, levelTag(item.level, true), rest[len(item.prefix):])
+		}
+	}
+	return line
+}
