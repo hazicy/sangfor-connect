@@ -9,7 +9,9 @@ import (
 	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"github.com/hazicy/sangfor-connect/client/atrust/auth"
 	"io"
 	"net"
 	"strconv"
@@ -168,7 +170,7 @@ func parseTCPTunnelAuthResponse(data string) error {
 	}
 	if response.Code != 0 {
 		if response.Code == 10000004 || response.Code == 75500002 {
-			log.Fatalf("tcp tunnel: aTrust session is invalid (code %d): %s", response.Code, response.Message)
+			return invalidSessionError(response.Code, response.Message)
 		}
 		return fmt.Errorf("tcp tunnel authentication failed (code %d): %s", response.Code, response.Message)
 	}
@@ -606,6 +608,9 @@ func (c *Client) DialTCP(ctx context.Context, addr *net.TCPAddr) (net.Conn, erro
 	reuse, waitErr := waitForTCPConnectReply(ctx, conn, tunnelConn.reader)
 	clearDeadlineErr := conn.SetReadDeadline(time.Time{})
 	if waitErr != nil {
+		if errors.Is(waitErr, auth.ErrSessionInvalid) {
+			c.invalidateSession(waitErr)
+		}
 		_ = conn.Close()
 		return nil, waitErr
 	}

@@ -5,8 +5,8 @@ import (
 	"errors"
 	"io"
 	"net"
-	"os"
 	"sync"
+	"sync/atomic"
 
 	clientpkg "github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/client/easyconnect"
@@ -37,10 +37,15 @@ const NICID tcpip.NICID = 1
 const MTU uint32 = 1400
 const maxInboundPacketSize = 1500
 
+type link struct {
+	io.ReadWriteCloser
+	fail func(error)
+}
+
 type Endpoint struct {
 	client clientpkg.Client
 
-	l3Conn io.ReadWriteCloser
+	link atomic.Pointer[link]
 
 	dispatcher stack.NetworkDispatcher
 }
@@ -93,42 +98,26 @@ func (ep *Endpoint) SetOnCloseAction(func()) {}
 
 // WritePackets is called when get packets from gVisor stack. Then it sends them to VPN server
 func (ep *Endpoint) WritePackets(list stack.PacketBufferList) (int, tcpip.Error) {
-	for _, packetBuffer := range list.AsSlice() {
-		buf := joinPacketSlices(packetBuffer.AsSlices())
-
-		if ep.l3Conn != nil {
-			n, err := ep.l3Conn.Write(buf)
-			if err != nil {
-				if errors.Is(err, clientpkg.ErrResourceNotFound) {
-					log.Printf("%v", err)
-					continue
-				}
-
-				// Server-initiated SHUTDOWN: known terminal state from
-				// sangfor (cmd 0x08). No point retrying; run the registered
-				// cleanup hooks (DNS revert, tun device close, etc.) and
-				// exit so systemd / a wrapper can do a fresh login. This
-				// is strictly better than panicking with a gvisor stack
-				// trace, which obscures the actual cause.
-				if errors.Is(err, easyconnect.ErrSangforShutdown) {
-					log.Printf("WritePackets: server SHUTDOWN; running cleanup hooks and exiting for clean restart")
-					if !hook_func.IsTerminal() {
-						hook_func.ExecTerminalFunc(context.Background())
-					}
-					os.Exit(2)
-				}
-
-				if hook_func.IsTerminal() {
-					return list.Len(), nil
-				} else {
-					panic(err)
-				}
-			}
-			log.DebugPrintf("Send: wrote %d bytes", n)
-			log.DebugDumpHex(buf[:n])
-		}
+	l := ep.link.Load()
+	if l == nil {
+		return 0, &tcpip.ErrNotConnected{}
 	}
-
+	for i, p := range list.AsSlice() {
+		buf := joinPacketSlices(p.AsSlices())
+		n, err := l.Write(buf)
+		if err != nil {
+			if errors.Is(err, easyconnect.ErrSangforShutdown) {
+				l.fail(err)
+				return i, &tcpip.ErrNotConnected{}
+			}
+			if !errors.Is(err, easyconnect.ErrTunnelUnavailable) {
+				log.DebugPrintf("Drop outbound packet: %v", err)
+			}
+			continue
+		}
+		log.DebugPrintf("Send: wrote %d bytes", n)
+		log.DebugDumpHex(buf[:n])
+	}
 	return list.Len(), nil
 }
 
@@ -154,6 +143,7 @@ func NewStack(client clientpkg.Client) (*Stack, error) {
 		HandleLocal:        true,
 	})
 
+	hook_func.RegisterTerminalFunc("CloseGVisor", func(context.Context) error { s.gvisorStack.Close(); return nil })
 	s.endpoint = &Endpoint{
 		client: client,
 	}
@@ -227,22 +217,29 @@ func (s *Stack) SetupIPPool(ipPool *ippool.IPPool[[]clientpkg.DomainResource]) {
 	s.ipPool = ipPool
 }
 
-func (s *Stack) Run() {
-	var connErr error
-	s.endpoint.l3Conn, connErr = s.endpoint.client.NewL3Conn()
-	if connErr != nil {
-		panic(connErr)
+func (s *Stack) Start(fail func(error)) error {
+	conn, err := s.endpoint.client.NewL3Conn()
+	if err != nil {
+		return err
 	}
-	// Read from VPN server and send to gVisor stack
+	s.endpoint.link.Store(&link{conn, fail})
+	hook_func.RegisterTerminalFunc("CloseL3", func(context.Context) error {
+		s.endpoint.link.Store(nil)
+		return conn.Close()
+	})
+	go s.receive(conn, fail)
+	return nil
+}
+
+func (s *Stack) receive(conn io.Reader, fail func(error)) {
 	buf := make([]byte, maxInboundPacketSize)
 	for {
-		n, err := s.endpoint.l3Conn.Read(buf)
+		n, err := conn.Read(buf)
 		if err != nil {
-			if hook_func.IsTerminal() {
-				return
-			} else {
-				panic(err)
+			if !hook_func.IsTerminal() {
+				fail(err)
 			}
+			return
 		}
 		log.DebugPrintf("Recv: read %d bytes", n)
 		log.DebugDumpHex(buf[:n])

@@ -7,7 +7,7 @@ package service
 import (
 	"context"
 	"errors"
-	"fmt"
+
 	"io"
 	"net"
 	"net/url"
@@ -39,41 +39,30 @@ func parseURL(s string) (addr, cipher, password string, err error) {
 	return
 }
 
-func ServeShadowsocks(dialer *dial.Dialer, url string) {
+func StartShadowsocks(dialer *dial.Dialer, url string) error {
 	addr, cipher, password, err := parseURL(url)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 
 	ciph, err := core.PickCipher(cipher, []byte{}, password)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-
-	log.Printf("Shadowsocks server listening on %s", addr)
 
 	tcpListener, err := net.Listen("tcp", addr)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
-	udpPacketConn, err := net.ListenPacket("udp", addr)
+	udpPacketConn, err := net.ListenPacket("udp", tcpListener.Addr().String())
 	if err != nil {
-		log.Fatal(err)
+		return errors.Join(err, tcpListener.Close())
 	}
-
-	hook_func.RegisterTerminalFunc("CloseShadowsocksListener", func(ctx context.Context) error {
-		log.Println("Closing Shadowsocks listener...")
-		if err := tcpListener.Close(); err != nil {
-			return fmt.Errorf("close Shadowsocks TCP listener failed: %w", err)
-		}
-		if err := udpPacketConn.Close(); err != nil {
-			return fmt.Errorf("close Shadowsocks UDP listener failed: %w", err)
-		}
-		return nil
-	})
-
+	log.Printf("Shadowsocks server listening on %s", tcpListener.Addr())
+	hook_func.RegisterTerminalFunc("CloseShadowsocksListener", func(context.Context) error { return errors.Join(tcpListener.Close(), udpPacketConn.Close()) })
 	go tcpRemote(tcpListener, ciph.StreamConn, dialer)
-	udpRemote(udpPacketConn, ciph.PacketConn, dialer)
+	go udpRemote(udpPacketConn, ciph.PacketConn, dialer)
+	return nil
 }
 
 func tcpRemote(l net.Listener, shadow func(net.Conn) net.Conn, dialer *dial.Dialer) {

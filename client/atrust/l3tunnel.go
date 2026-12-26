@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"github.com/hazicy/sangfor-connect/client/atrust/auth"
 	"net"
 	"sync"
 	"time"
@@ -62,6 +63,7 @@ func NewL3Tunnel(aTrustClient *Client) (*L3Tunnel, error) {
 	}
 	t.connect = func(ctx context.Context, addr string, conntrackMgr *conntrackMgr) (*l3TunnelConn, error) {
 		info := clientInfo{
+			onInvalid:    aTrustClient.invalidateSession,
 			sidProvider:  aTrustClient.sessionSID,
 			deviceID:     aTrustClient.DeviceID,
 			connectionID: aTrustClient.ConnectionID,
@@ -362,6 +364,11 @@ func (t *L3Tunnel) connectWithRetry(nodeGroupID string, call *l3TunnelConnectCal
 		}
 		err := t.connectConn(nodeGroupID, call)
 		if err == nil {
+			return
+		}
+		if errors.Is(err, auth.ErrSessionInvalid) {
+			t.finishConnect(nodeGroupID, call, nil, err)
+			t.client.invalidateSession(err)
 			return
 		}
 		immediate = false

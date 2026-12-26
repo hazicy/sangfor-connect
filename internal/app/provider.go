@@ -34,6 +34,7 @@ import (
 
 // ConnectDeps holds shared runtime dependencies for establishing a VPN session.
 type ConnectDeps struct {
+	OnFailure       func(error)
 	Challenge       authchallenge.Handler
 	UnderlayDialer  client.UnderlayDialer
 	TLSKeyLogWriter io.Writer
@@ -391,7 +392,7 @@ func (easyConnectProvider) DefaultTUNRoutes(cfg configs.Config) []string {
 	return nil
 }
 
-func (easyConnectProvider) Connect(_ context.Context, cfg *configs.Config, deps ConnectDeps) (client.Client, *SessionHandle, error) {
+func (easyConnectProvider) Connect(ctx context.Context, cfg *configs.Config, deps ConnectDeps) (client.Client, *SessionHandle, error) {
 	tlsCert := tls.Certificate{}
 	if cfg.CertFile != "" {
 		p12Data, err := os.ReadFile(cfg.CertFile)
@@ -420,6 +421,13 @@ func (easyConnectProvider) Connect(_ context.Context, cfg *configs.Config, deps 
 	log.Printf("EasyConnect session file: %s", handle.Path())
 
 	ecClient := easyconnectclient.NewClient(easyconnectclient.Options{
+		Context: ctx,
+		TunnelState: func(state string) {
+			log.Printf("EasyConnect tunnel: %s", state)
+			if deps.OnFailure != nil && (state == "relogin-required" || state == "gateway-ended-session") {
+				deps.OnFailure(fmt.Errorf("EasyConnect: %s", state))
+			}
+		},
 		ChallengeHandler: deps.Challenge,
 		Server:           net.JoinHostPort(cfg.ServerAddress, strconv.Itoa(cfg.ServerPort)),
 		Auth: easyconnectclient.AuthOptions{
@@ -530,6 +538,7 @@ func (aTrustProvider) Connect(ctx context.Context, cfg *configs.Config, deps Con
 	}
 
 	atClient := atrustclient.NewClient(atrustclient.ClientOptions{
+		OnFailure: deps.OnFailure,
 		Session: atrustclient.SessionOptions{
 			Username:     cfg.Username,
 			SID:          cfg.SID,

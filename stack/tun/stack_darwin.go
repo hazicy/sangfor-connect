@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"os"
+
 	"os/exec"
 	"sync"
 	"syscall"
@@ -53,36 +53,19 @@ func (ep *Endpoint) Read(buf []byte) (int, error) {
 }
 
 func (s *Stack) AddRoute(target string) error {
+	prefix, err := netip.ParsePrefix(target)
+	if err != nil {
+		return err
+	}
 	command := exec.Command("route", "-n", "add", "-net", target, "-interface", s.endpoint.ifceName)
-	err := command.Run()
+	err = command.Run()
 	if err != nil {
 		return err
 	}
 
-	s.endpoint.ipSetBuilder.AddPrefix(netip.MustParsePrefix(target))
+	s.endpoint.ipSetBuilder.AddPrefix(prefix)
 	s.endpoint.ipSet, _ = s.endpoint.ipSetBuilder.IPSet()
 
-	return nil
-}
-
-func (s *Stack) AddDnsServer(dnsServer string, targetHost string) error {
-	fileName := fmt.Sprintf("/etc/resolver/%s", targetHost)
-	file, err := os.Create(fileName)
-	if err != nil {
-		return err
-	}
-	defer file.Close()
-
-	file.WriteString(fmt.Sprintf("nameserver %s\n", dnsServer))
-
-	hook_func.RegisterTerminalFunc("DelDnsServer_"+targetHost, func(ctx context.Context) error {
-		delCommand := exec.Command("rm", fmt.Sprintf("/etc/resolver/%s", targetHost))
-		delErr := delCommand.Run()
-		if delErr != nil {
-			return delErr
-		}
-		return nil
-	})
 	return nil
 }
 
@@ -140,7 +123,7 @@ func NewStack(vpnClient client.Client, dnsHijack, fakeIP bool, ipResources []cli
 		},
 		Control: func(network, address string, c syscall.RawConn) error { // By ChenXuzheng
 			return c.Control(func(fd uintptr) {
-				if err = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_RECVIF, s.endpoint.ifceIndex); err != nil {
+				if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_RECVIF, s.endpoint.ifceIndex); err != nil {
 					log.Println("Warning: failed to bind to interface", s.endpoint.ifceName)
 				}
 			})
@@ -155,22 +138,11 @@ func NewStack(vpnClient client.Client, dnsHijack, fakeIP bool, ipResources []cli
 		},
 		Control: func(network, address string, c syscall.RawConn) error { // By ChenXuzheng
 			return c.Control(func(fd uintptr) {
-				if err = unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_RECVIF, s.endpoint.ifceIndex); err != nil {
+				if err := unix.SetsockoptInt(int(fd), unix.IPPROTO_IP, unix.IP_RECVIF, s.endpoint.ifceIndex); err != nil {
 					log.Println("Warning: failed to bind to interface", s.endpoint.ifceName)
 				}
 			})
 		},
-	}
-	if dnsHijack {
-		dnsServers, err := hook_func.ListNetworkServices()
-		if err != nil {
-			return nil, err
-		}
-		for _, dnsServer := range dnsServers {
-			if hook_func.SetDNSServerWithHook(dnsServer, s.endpoint.ip.String()) != nil {
-				log.Println("Warning: failed to set DNS server", s.endpoint.ifceName)
-			}
-		}
 	}
 	client.RegisterIPUpdateHandler(vpnClient, s.updateIP)
 	return s, nil

@@ -34,6 +34,7 @@ type SessionOptions struct {
 }
 
 type ClientOptions struct {
+	OnFailure       func(error)
 	Session         SessionOptions
 	UnderlayDialer  client.UnderlayDialer
 	TLSKeyLogWriter io.Writer
@@ -53,6 +54,7 @@ type SetupOptions struct {
 }
 
 type Client struct {
+	onFailure    func(error)
 	Username     string
 	SID          string
 	DeviceID     string
@@ -106,6 +108,7 @@ func NewClient(options ClientOptions) *Client {
 		MACAddresses:    options.Session.MACAddresses,
 		SignKey:         options.Session.SignKey,
 		underlayDialer:  options.UnderlayDialer,
+		onFailure:       options.OnFailure,
 		tlsKeyLogWriter: options.TLSKeyLogWriter,
 		lifecycleCtx:    lifecycleCtx,
 		lifecycleCancel: lifecycleCancel,

@@ -63,6 +63,7 @@ var dataFramePool = sync.Pool{
 }
 
 type clientInfo struct {
+	onInvalid    func(error)
 	sid          string
 	sidProvider  func() (string, error)
 	deviceID     string
@@ -579,7 +580,10 @@ func (c *l3TunnelConn) handleAuthResp(status byte, payload []byte) {
 		return
 	}
 	if resp.Code == 10000004 || resp.Code == 75500002 {
-		log.Fatalf("l3-tunnel resource auth: aTrust session is invalid (code %d): %s", resp.Code, resp.Message)
+		if c.info.onInvalid != nil {
+			c.info.onInvalid(invalidSessionError(resp.Code, resp.Message))
+		}
+		return
 	}
 	ct := c.conntrackMgr.getByID(resp.Data.ConntrackHash)
 	if ct == nil {
@@ -1000,7 +1004,7 @@ func (c *l3TunnelConn) authTunnel() error {
 			return err
 		}
 		if resp.Code == 10000004 || resp.Code == 75500002 {
-			log.Fatalf("l3-tunnel: aTrust session is invalid (code %d): %s", resp.Code, resp.Message)
+			return invalidSessionError(resp.Code, resp.Message)
 		}
 		if resp.Code != 0 {
 			return fmt.Errorf("l3-tunnel tunnel auth failed: %d %s", resp.Code, resp.Message)

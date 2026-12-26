@@ -259,6 +259,7 @@ func (s *packetStream) reset() {
 
 func (c *Client) NewL3Conn() (io.ReadWriteCloser, error) {
 	if c.tunnelState != nil {
+		c.status.Store("starting")
 		return c.newRecoveringL3Conn(), nil
 	}
 	send, err := c.SendConn()

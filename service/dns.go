@@ -79,33 +79,37 @@ func (d DNSServer) handleSingleDNSResolve(ctx context.Context, requestMsg *dns.M
 }
 
 func NewDnsServer(resolver *resolve.Resolver, dnsServers []string) DNSServer {
-	netIPs := make([]net.IP, len(dnsServers))
+	netIPs := make([]net.IP, 0, len(dnsServers))
 	for _, dnsServer := range dnsServers {
-		if net.ParseIP(dnsServer) != nil {
-			netIPs = append(netIPs, net.ParseIP(dnsServer))
+		if ip := net.ParseIP(dnsServer); ip != nil {
+			netIPs = append(netIPs, ip)
 		}
 	}
 	return DNSServer{resolver: resolver, localDNS: netIPs}
 }
 
-func ServeDNS(bindAddr string, dnsServer DNSServer) {
-	dns.HandleFunc(".", dnsServer.serveDNSRequest)
-
-	server := &dns.Server{Addr: bindAddr, Net: "udp"}
-	log.Printf("Starting DNS server at %s", server.Addr)
-
-	hook_func.RegisterTerminalFunc("CloseDNSListener", func(ctx context.Context) error {
-		log.Println("Closing DNS listener...")
-		if err := server.Shutdown(); err != nil {
-			return fmt.Errorf("close DNS listener failed: %w", err)
-		}
-		return nil
-	})
-
-	err := server.ListenAndServe()
+func StartDNS(addr string, d DNSServer, fail func(error)) error {
+	pc, err := net.ListenPacket("udp", addr)
 	if err != nil {
-		log.Println("DNS server listen failed: " + err.Error())
-	} else {
-		log.Println("DNS server closed")
+		return err
+	}
+	ready := make(chan struct{})
+	server := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(d.serveDNSRequest), NotifyStartedFunc: func() { close(ready) }}
+	done := make(chan error, 1)
+	go func() {
+		err := server.ActivateAndServe()
+		done <- err
+		if err != nil {
+			fail(fmt.Errorf("DNS %s: %w", addr, err))
+		}
+	}()
+	select {
+	case err := <-done:
+		_ = pc.Close()
+		return err
+	case <-ready:
+		hook_func.RegisterTerminalFunc("CloseDNSListener", func(context.Context) error { return server.Shutdown() })
+		log.Printf("DNS server listening on %s", pc.LocalAddr())
+		return nil
 	}
 }

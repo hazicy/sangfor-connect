@@ -13,21 +13,21 @@ func (s *Stack) DialTCP(ctx context.Context, addr *net.TCPAddr) (net.Conn, error
 		return s.endpoint.client.DialTCP(ctx, addr)
 	}
 
+	var d net.Dialer
 	s.endpoint.configMu.RLock()
-	defer s.endpoint.configMu.RUnlock()
-	prefix, ok := netipx.FromStdIP(addr.IP)
-	if ok && s.endpoint.ipSet.Contains(prefix) {
-		return s.endpoint.tcpDialer.Dial("tcp4", addr.String())
+	if prefix, ok := netipx.FromStdIP(addr.IP); ok && s.endpoint.ipSet != nil && s.endpoint.ipSet.Contains(prefix) {
+		d = *s.endpoint.tcpDialer
 	}
-	return net.DialTCP("tcp4", nil, addr)
+	s.endpoint.configMu.RUnlock()
+	return d.DialContext(ctx, "tcp4", addr.String())
 }
 
 func (s *Stack) DialUDP(ctx context.Context, addr *net.UDPAddr) (net.Conn, error) {
+	var d net.Dialer
 	s.endpoint.configMu.RLock()
-	defer s.endpoint.configMu.RUnlock()
-	prefix, ok := netipx.FromStdIP(addr.IP)
-	if ok && s.endpoint.ipSet.Contains(prefix) {
-		return s.endpoint.udpDialer.Dial("udp4", addr.String())
+	if prefix, ok := netipx.FromStdIP(addr.IP); ok && s.endpoint.ipSet != nil && s.endpoint.ipSet.Contains(prefix) {
+		d = *s.endpoint.udpDialer
 	}
-	return net.DialUDP("udp4", nil, addr)
+	s.endpoint.configMu.RUnlock()
+	return d.DialContext(ctx, "udp4", addr.String())
 }

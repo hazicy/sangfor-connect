@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"net/url"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client"
@@ -117,6 +118,7 @@ type Client struct {
 	lastResume         time.Time
 	graphCodeFile      string
 	challengeHandler   authchallenge.Handler
+	status             atomic.Value
 	tunnelState        func(string)
 }
 
@@ -151,8 +153,12 @@ func NewClient(options Options) *Client {
 		lifecycleCancel:   lifecycleCancel,
 		graphCodeFile:     options.Auth.GraphCodeFile,
 		challengeHandler:  challengeHandler,
-		tunnelState:       options.TunnelState,
-		l3Conns:           make(map[*L3Conn]struct{}),
+
+		l3Conns: make(map[*L3Conn]struct{}),
+	}
+	if options.TunnelState != nil {
+		report := options.TunnelState
+		c.tunnelState = func(state string) { c.status.Store(state); report(state) }
 	}
 	c.setHTTPTransport(&tls.Config{InsecureSkipVerify: true})
 	return c
@@ -707,3 +713,5 @@ func (c *Client) adoptTwfID(twfID string) {
 	}
 	log.Printf("update_session rotated the session id")
 }
+
+func (c *Client) TunnelStatus() string { state, _ := c.status.Load().(string); return state }

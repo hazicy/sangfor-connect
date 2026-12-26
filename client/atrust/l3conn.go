@@ -14,7 +14,6 @@ type L3Conn struct {
 	closeOnce   sync.Once
 }
 
-// try best to read, if return err!=nil, please panic
 func (c *L3Conn) Read(p []byte) (n int, err error) {
 	c.recvLock.Lock()
 	defer c.recvLock.Unlock()
@@ -32,7 +31,6 @@ func (c *L3Conn) Read(p []byte) (n int, err error) {
 	}
 }
 
-// try best to write, if return err!=nil, please panic
 func (c *L3Conn) Write(p []byte) (n int, err error) {
 	select {
 	case <-c.closeCh:

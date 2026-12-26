@@ -13,14 +13,6 @@ import (
 	"github.com/things-go/go-socks5"
 )
 
-func ServeSocks5(bindAddr string, dialer *dial.Dialer, resolver *resolve.Resolver, user string, password string) {
-	listener, err := net.Listen("tcp", bindAddr)
-	if err != nil {
-		panic("SOCKS5 listen failed: " + err.Error())
-	}
-	NewSocks5Server(listener, dialer, resolver, user, password)()
-}
-
 // NewSocks5Server registers shutdown for a bound listener and returns its serving loop.
 func NewSocks5Server(listener net.Listener, dialer *dial.Dialer, resolver *resolve.Resolver, user, password string) func() {
 	var authMethods []socks5.Authenticator

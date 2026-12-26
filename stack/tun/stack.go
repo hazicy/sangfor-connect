@@ -11,6 +11,7 @@ import (
 	"sync"
 
 	"github.com/hazicy/sangfor-connect/client"
+	"github.com/hazicy/sangfor-connect/client/easyconnect"
 	"github.com/hazicy/sangfor-connect/internal/hook_func"
 	"github.com/hazicy/sangfor-connect/internal/ippool"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
@@ -50,21 +51,22 @@ func (s *Stack) SetupIPPool(ipPool *ippool.IPPool[[]client.DomainResource]) {
 	s.ipPool = ipPool
 }
 
-func (s *Stack) Run() {
+func (s *Stack) Start(fail func(error)) error {
 	if s.endpoint.client.CanUseTCPTunnel() {
 		err := s.CreateTCPListener()
 		if err != nil {
-			panic(err)
+			return err
 		}
+		hook_func.RegisterTerminalFunc("CloseTUNTCP", func(context.Context) error { s.tcpListenerStack.Close(); return nil })
 		s.StartTCPListener()
 	}
 
 	var connErr error
 	s.l3Conn, connErr = s.endpoint.client.NewL3Conn()
 	if connErr != nil {
-		panic(connErr)
+		return connErr
 	}
-	defer s.l3Conn.Close()
+	hook_func.RegisterTerminalFunc("CloseL3", func(context.Context) error { return s.l3Conn.Close() })
 
 	// Read from VPN server and send to TUN stack
 	go func() {
@@ -75,7 +77,8 @@ func (s *Stack) Run() {
 				if hook_func.IsTerminal() {
 					return
 				}
-				panic(err)
+				fail(err)
+				return
 			}
 			log.DebugPrintf("Recv: read %d bytes", n)
 			log.DebugDumpHex(buf[:n])
@@ -86,13 +89,18 @@ func (s *Stack) Run() {
 					return
 				} else {
 					log.Printf("Error occurred while writing to TUN stack: %v", err)
-					panic(err)
+					fail(err)
+					return
 				}
 			}
 		}
 	}()
 
-	// Read from TUN stack and send to VPN server
+	go s.readTUN(fail)
+	return nil
+}
+
+func (s *Stack) readTUN(fail func(error)) {
 	buf := make([]byte, MTU+tun.PacketOffset)
 	for {
 		n, err := s.endpoint.Read(buf)
@@ -101,7 +109,8 @@ func (s *Stack) Run() {
 				return
 			} else {
 				log.Printf("Error occurred while reading from TUN stack: %v", err)
-				panic(err)
+				fail(err)
+				return
 			}
 		}
 
@@ -118,6 +127,10 @@ func (s *Stack) Run() {
 			err = fmt.Errorf("unsupport IP version %d", ipVersion)
 		}
 		if err != nil {
+			if errors.Is(err, easyconnect.ErrSangforShutdown) {
+				fail(err)
+				return
+			}
 			log.DebugPrintf("Error occurred while processing IP packet: %v", err)
 			continue
 		}
@@ -230,17 +243,7 @@ func (s *Stack) processIPV4TCP(packet zctcpip.IPv4Packet, tcpPacket zctcpip.TCPP
 		return nil
 	}
 
-	n, err := s.l3Conn.Write(packet)
-	if err != nil {
-		if errors.Is(err, client.ErrResourceNotFound) {
-			return err
-		}
-		panic(err)
-	}
-	log.DebugPrintf("Send: wrote %d bytes", n)
-	log.DebugDumpHex(packet[:n])
-
-	return err
+	return s.writePacket(packet)
 }
 
 func (s *Stack) processIPV4UDP(packet zctcpip.IPv4Packet, udpPacket zctcpip.UDPPacket) error {
@@ -250,17 +253,7 @@ func (s *Stack) processIPV4UDP(packet zctcpip.IPv4Packet, udpPacket zctcpip.UDPP
 		return s.endpoint.Write(packet)
 	}
 
-	n, err := s.l3Conn.Write(packet)
-	if err != nil {
-		if errors.Is(err, client.ErrResourceNotFound) {
-			return err
-		}
-		panic(err)
-	}
-	log.DebugPrintf("Send: wrote %d bytes", n)
-	log.DebugDumpHex(packet[:n])
-
-	return err
+	return s.writePacket(packet)
 }
 
 func (s *Stack) processIPV4ICMP(packet zctcpip.IPv4Packet, icmpHeader zctcpip.ICMPPacket) error {
@@ -269,17 +262,7 @@ func (s *Stack) processIPV4ICMP(packet zctcpip.IPv4Packet, icmpHeader zctcpip.IC
 		return nil
 	}
 
-	n, err := s.l3Conn.Write(packet)
-	if err != nil {
-		if errors.Is(err, client.ErrResourceNotFound) {
-			return err
-		}
-		panic(err)
-	}
-	log.DebugPrintf("Send: wrote %d bytes", n)
-	log.DebugDumpHex(packet[:n])
-
-	return err
+	return s.writePacket(packet)
 }
 
 // only can handle udp dns query!
@@ -330,4 +313,13 @@ func (s *Stack) doHijackUDPDns(ipHeader zctcpip.IPv4Packet, udpHeader zctcpip.UD
 	newUDPHeader.ResetChecksum(newPacket.PseudoSum())
 	newPacket.ResetChecksum()
 	_ = s.endpoint.Write(newPacket)
+}
+
+func (s *Stack) writePacket(packet []byte) error {
+	n, err := s.l3Conn.Write(packet)
+	if err == nil {
+		log.DebugPrintf("Send: wrote %d bytes", n)
+		log.DebugDumpHex(packet[:n])
+	}
+	return err
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net"
 	"os"
 
 	"github.com/hazicy/sangfor-connect/client/atrust"
@@ -46,8 +47,8 @@ func validateConfig(cfg configs.Config) error {
 		if entry.HostName == "" {
 			return errors.New("ZJU Connect: host name is not set")
 		}
-		if entry.IP == "" {
-			return errors.New("ZJU Connect: IP is not set")
+		if net.ParseIP(entry.IP)==nil {
+			return fmt.Errorf("invalid custom DNS IP for %s: %q",entry.HostName,entry.IP)
 		}
 	}
 	for _, domain := range cfg.CustomProxyDomain {

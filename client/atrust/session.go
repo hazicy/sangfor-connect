@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client/atrust/auth"
@@ -39,7 +40,8 @@ func (c *Client) startSessionRefresh(refresh func(context.Context) (auth.LoginRe
 				return
 			}
 			if errors.Is(err, auth.ErrSessionInvalid) {
-				log.Fatalf("aTrust session maintenance failed: %v", err)
+				c.invalidateSession(err)
+				return
 			}
 			if err != nil {
 				log.Printf("aTrust authConfig refresh failed: %v", err)
@@ -62,4 +64,14 @@ func (c *Client) startSessionRefresh(refresh func(context.Context) (auth.LoginRe
 			timer.Reset(interval)
 		}
 	}()
+}
+
+func invalidSessionError(code int64, message string) error {
+	return fmt.Errorf("%w (code %d): %s", auth.ErrSessionInvalid, code, message)
+}
+func (c *Client) invalidateSession(err error) {
+	c.setSessionSID("", err)
+	if c.onFailure != nil {
+		c.onFailure(err)
+	}
 }

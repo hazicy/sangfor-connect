@@ -12,13 +12,17 @@ func (s *Stack) DialTCP(ctx context.Context, addr *net.TCPAddr) (net.Conn, error
 		return s.endpoint.client.DialTCP(ctx, addr)
 	}
 
+	var d net.Dialer
 	s.endpoint.configMu.RLock()
-	defer s.endpoint.configMu.RUnlock()
-	return s.endpoint.tcpDialer.Dial("tcp4", addr.String())
+	d = *s.endpoint.tcpDialer
+	s.endpoint.configMu.RUnlock()
+	return d.DialContext(ctx, "tcp4", addr.String())
 }
 
 func (s *Stack) DialUDP(ctx context.Context, addr *net.UDPAddr) (net.Conn, error) {
+	var d net.Dialer
 	s.endpoint.configMu.RLock()
-	defer s.endpoint.configMu.RUnlock()
-	return s.endpoint.udpDialer.Dial("udp4", addr.String())
+	d = *s.endpoint.udpDialer
+	s.endpoint.configMu.RUnlock()
+	return d.DialContext(ctx, "udp4", addr.String())
 }

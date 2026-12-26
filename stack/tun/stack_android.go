@@ -1,6 +1,8 @@
 package tun
 
 import (
+	"errors"
+	"github.com/hazicy/sangfor-connect/client/easyconnect"
 	"io"
 	"net"
 	"os"
@@ -22,19 +24,24 @@ type Stack struct {
 	l3Conn   io.ReadWriteCloser
 }
 
-func (s *Stack) Run() {
+func (s *Stack) Start(fail func(error)) error {
 	var connErr error
 	s.l3Conn, connErr = s.endpoint.client.NewL3Conn()
 	if connErr != nil {
-		return
+		return connErr
 	}
+	go s.run(fail)
+	return nil
+}
+func (s *Stack) run(fail func(error)) {
+	defer s.l3Conn.Close()
 	// Read from VPN server and send to TUN stack
 	go func() {
 		buf := make([]byte, maxInboundPacketSize)
 		for {
 			n, err := s.l3Conn.Read(buf)
 			if err != nil {
-				log.Printf("Error occurred while reading from VPN server: %v", err)
+				fail(err)
 				return
 			}
 			log.DebugPrintf("Recv: read %d bytes", n)
@@ -42,7 +49,7 @@ func (s *Stack) Run() {
 
 			err = s.endpoint.Write(buf[:n])
 			if err != nil {
-				log.Printf("Error occurred while writing to TUN stack: %v", err)
+				fail(err)
 				return
 			}
 		}
@@ -53,7 +60,7 @@ func (s *Stack) Run() {
 	for {
 		n, err := s.endpoint.Read(buf)
 		if err != nil {
-			log.Printf("Error occurred while reading from TUN stack: %v", err)
+			fail(err)
 			return
 		}
 
@@ -68,8 +75,11 @@ func (s *Stack) Run() {
 		}
 
 		n, err = s.l3Conn.Write(buf[:n])
+		if errors.Is(err, easyconnect.ErrTunnelUnavailable) {
+			continue
+		}
 		if err != nil {
-			log.Printf("Error occurred while writing to VPN server: %v", err)
+			fail(err)
 			return
 		}
 		log.DebugPrintf("Send: wrote %d bytes", n)

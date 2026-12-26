@@ -36,10 +36,10 @@ func copyIO(src, dest net.Conn) {
 	_, _ = io.Copy(src, dest)
 }
 
-func ServeTCPForwarding(dialContext client.DialContextFunc, bindAddress string, remoteAddress string) {
+func StartTCPForwarding(dialContext client.DialContextFunc, bindAddress string, remoteAddress string, fail func(error)) error {
 	ln, err := net.Listen("tcp", bindAddress)
 	if err != nil {
-		panic(err)
+		return err
 	}
 
 	log.Printf("TCP port forwarding: %s -> %s", bindAddress, remoteAddress)
@@ -52,16 +52,20 @@ func ServeTCPForwarding(dialContext client.DialContextFunc, bindAddress string, 
 		return nil
 	})
 
-	for {
-		conn, err := ln.Accept()
-		if err != nil {
-			if errors.Is(err, net.ErrClosed) {
-				log.Println("TCP forwarding port closed")
+	go func() {
+		for {
+			conn, err := ln.Accept()
+			if err != nil {
+				if errors.Is(err, net.ErrClosed) {
+					log.Println("TCP forwarding port closed")
+					return
+				}
+				fail(err)
 				return
 			}
-			panic(err)
-		}
 
-		go handleTCPForwardingRequest(dialContext, conn, remoteAddress)
-	}
+			go handleTCPForwardingRequest(dialContext, conn, remoteAddress)
+		}
+	}()
+	return nil
 }

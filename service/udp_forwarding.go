@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
-	"strconv"
+
 	"sync"
 	"sync/atomic"
 	"time"
@@ -73,9 +73,25 @@ type udpDatagram struct {
 	accountedBytes int64
 }
 
-func newUDPForward(vpnStack stack.Stack, src, dest string) *UDPForward {
+func newUDPForward(vpnStack stack.Stack, src, dest string) (*UDPForward, error) {
+	source, err := net.ResolveUDPAddr("udp", src)
+	if err != nil {
+		return nil, err
+	}
+	target, err := netip.ParseAddrPort(dest)
+	if err != nil {
+		return nil, err
+	}
+	if target.Port() == 0 {
+		return nil, fmt.Errorf("invalid destination port in %q", dest)
+	}
+	listener, err := net.ListenUDP("udp", source)
+	if err != nil {
+		return nil, err
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	u := &UDPForward{
+		src: source, dest: net.UDPAddrFromAddrPort(target), listenerConn: listener,
 		stack:              vpnStack,
 		connectCallback:    func(string) {},
 		disconnectCallback: func(string) {},
@@ -89,32 +105,7 @@ func newUDPForward(vpnStack stack.Stack, src, dest string) *UDPForward {
 	}
 	u.bufferPool.New = func() any { return new(udpBuffer) }
 
-	var err error
-	u.src, err = net.ResolveUDPAddr("udp", src)
-	if err != nil {
-		panic(err)
-	}
-
-	host, portStr, err := net.SplitHostPort(dest)
-	if err != nil {
-		panic(err)
-	}
-	port, err := strconv.Atoi(portStr)
-	if err != nil {
-		panic(err)
-	}
-	ip := net.ParseIP(host)
-	if ip == nil {
-		panic(fmt.Errorf("invalid host: %s", host))
-	}
-	u.dest = &net.UDPAddr{IP: ip, Port: port}
-
-	u.listenerConn, err = net.ListenUDP("udp", u.src)
-	if err != nil {
-		panic(err)
-	}
-
-	return u
+	return u, nil
 }
 
 func (u *UDPForward) startUDPForward() {
@@ -457,10 +448,13 @@ func cloneUDPAddr(addr *net.UDPAddr) *net.UDPAddr {
 	return &clone
 }
 
-func ServeUDPForwarding(vpnStack stack.Stack, bindAddress string, remoteAddress string) {
+func StartUDPForwarding(vpnStack stack.Stack, bindAddress string, remoteAddress string) error {
 	log.Printf("UDP port forwarding: %s -> %s", bindAddress, remoteAddress)
 
-	udpForward := newUDPForward(vpnStack, bindAddress, remoteAddress)
+	udpForward, err := newUDPForward(vpnStack, bindAddress, remoteAddress)
+	if err != nil {
+		return err
+	}
 
 	hook_func.RegisterTerminalFunc("CloseUDPForwardingPort", func(ctx context.Context) error {
 		log.Println("Closing UDP forwarding port...")
@@ -470,5 +464,6 @@ func ServeUDPForwarding(vpnStack stack.Stack, bindAddress string, remoteAddress 
 		return nil
 	})
 
-	udpForward.startUDPForward()
+	go udpForward.startUDPForward()
+	return nil
 }

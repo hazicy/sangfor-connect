@@ -12,7 +12,7 @@ type Stack struct {
 	ipPool  *ippool.IPPool[[]client.DomainResource]
 }
 
-func (s *Stack) Run() {}
+func (s *Stack) Start(func(error)) error { return nil }
 
 func NewStack(client client.Client) (*Stack, error) {
 	s := &Stack{

@@ -45,7 +45,8 @@ func ExecTerminalFunc(ctx context.Context) []error {
 	terminalMu.Unlock()
 
 	var errList []error
-	for _, item := range funcList {
+	for i := len(funcList) - 1; i >= 0; i-- {
+		item := funcList[i]
 		log.Println("Exec func on terminal:", item.name)
 		if err := item.f(ctx); err != nil {
 			errList = append(errList, err)

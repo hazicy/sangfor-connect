@@ -36,7 +36,7 @@ type Hooks struct {
 
 // Run starts the VPN client, network stack, and local proxy services, blocking
 // until shutdown. It returns the desired process exit code.
-func Run(conf configs.Config, hooks Hooks) int {
+func Run(conf configs.Config, hooks Hooks) (code int) {
 	log.Init()
 	log.Println("Start sconnect " + hooks.Version)
 	if conf.DebugDump {
@@ -49,19 +49,6 @@ func Run(conf configs.Config, hooks Hooks) int {
 		return 1
 	}
 
-	bind := func(addr, name string) net.Listener {
-		if addr == "" {
-			return nil
-		}
-		l, err := net.Listen("tcp", addr)
-		if err != nil {
-			log.Fatalf("%s listen failed: %s", name, err)
-		}
-		return l
-	}
-	socksListener := bind(conf.SocksBind, "SOCKS5")
-	httpListener := bind(conf.HTTPBind, "HTTP")
-
 	underlayDialer, underlayErr := underlay.New(underlay.Options{
 		InterfaceName:  conf.BindInterface,
 		AutoDetect:     conf.AutoDetectInterface,
@@ -69,12 +56,14 @@ func Run(conf configs.Config, hooks Hooks) int {
 		LocalDNSServer: conf.LocalDNSServer,
 	})
 	if underlayErr != nil {
-		log.Fatalf("Create underlay dialer: %v", underlayErr)
+		log.Printf("Create underlay dialer: %v", underlayErr)
+		return 1
 	}
 	tlsKeyLogWriter, tlsKeyLogErr := keylog.Open(conf.DebugTLSLogFile)
 	if tlsKeyLogErr != nil {
 		_ = underlayDialer.Close()
-		log.Fatalf("Create TLS key log: %v", tlsKeyLogErr)
+		log.Printf("Create TLS key log: %v", tlsKeyLogErr)
+		return 1
 	}
 	if conf.DebugPCAPFile != "" {
 		log.Printf("VPN underlay PCAP capture enabled: %s", conf.DebugPCAPFile)
@@ -89,7 +78,8 @@ func Run(conf configs.Config, hooks Hooks) int {
 	} else {
 		signals = append(signals, syscall.SIGHUP)
 	}
-	shutdown, cancelShutdown := context.WithCancel(context.Background())
+	shutdown, fail := context.WithCancelCause(context.Background())
+	cancelShutdown := func() { fail(nil) }
 	defer cancelShutdown()
 	sigCh := make(chan os.Signal, 1)
 	signal.Notify(sigCh, signals...)
@@ -112,31 +102,31 @@ func Run(conf configs.Config, hooks Hooks) int {
 		if tlsKeyLogWriter != nil {
 			_ = tlsKeyLogWriter.Close()
 		}
-		log.Fatalf("VPN protocol error: %v", err)
+		log.Printf("VPN protocol error: %v", err)
+		return 1
 	}
 
 	vpnClient, handle, err := provider.Connect(shutdown, &conf, ConnectDeps{
+		OnFailure:       fail,
 		Challenge:       hooks.Challenge,
 		UnderlayDialer:  underlayDialer,
 		TLSKeyLogWriter: tlsKeyLogWriter,
 	})
-	if err != nil {
+	defer func() {
+		cancelShutdown()
+		errs := hook_func.ExecTerminalFunc(context.Background())
 		ok := handle.Finish(conf)
+		result := handle.StopResult(conf, ok)
+		if len(errs) > 0 {
+			result = "error: local shutdown incomplete, check background.log. " + result
+		}
 		if hooks.Complete != nil {
-			hooks.Complete(handle.StopResult(conf, ok))
+			hooks.Complete(result)
 		}
-		_ = underlayDialer.Close()
-		if tlsKeyLogWriter != nil {
-			_ = tlsKeyLogWriter.Close()
+		if !ok || len(errs) > 0 {
+			code = 1
 		}
-		log.Fatalf("VPN client setup error: %s", err)
-	}
-
-	log.Printf("VPN client started")
-	hook_func.RegisterTerminalFunc("CloseVPNClient", func(ctx context.Context) error {
-		vpnClient.Close()
-		return nil
-	})
+	}()
 	hook_func.RegisterTerminalFunc("CloseUnderlayDialer", func(ctx context.Context) error {
 		return underlayDialer.Close()
 	})
@@ -146,6 +136,12 @@ func Run(conf configs.Config, hooks Hooks) int {
 		})
 	}
 
+	if err != nil {
+		log.Printf("VPN client setup error: %s", err)
+		return 1
+	}
+	log.Printf("VPN client started")
+	hook_func.RegisterTerminalFunc("CloseVPNClient", func(context.Context) error { vpnClient.Close(); return nil })
 	ipResources, err := vpnClient.IPResources()
 	if err != nil && !conf.DisableServerConfig {
 		log.Println("No IP resources")
@@ -168,26 +164,17 @@ func Run(conf configs.Config, hooks Hooks) int {
 
 	ipResources, ipSet, domainResources = provider.EnrichResources(conf, ipResources, ipSet, domainResources)
 
-	stackFailed := func(err error) int {
-		log.Printf("VPN stack setup failed: %v", err)
-		hook_func.ExecTerminalFunc(context.Background())
-		ok := handle.Finish(conf)
-		if hooks.Complete != nil {
-			hooks.Complete(handle.StopResult(conf, ok))
-		}
-		return 1
-	}
-
-	var vpnStack stack.Stack
+	startupFailed := func(err error) int { log.Printf("Startup failed: %v", err); return 1 }
+	var vpnStack stack.Runtime
 	if conf.TCPTunnelMode {
 		vpnStack, err = tcptunnel.NewStack(vpnClient)
 		if err != nil {
-			return stackFailed(fmt.Errorf("TCP Tunnel stack setup error: %w", err))
+			return startupFailed(fmt.Errorf("TCP Tunnel stack setup error: %w", err))
 		}
 	} else if conf.TUNMode {
 		vpnTUNStack, err := tun.NewStack(vpnClient, conf.DNSHijack, conf.FakeIP, ipResources)
 		if err != nil {
-			return stackFailed(fmt.Errorf("Tun stack setup error, make sure you are root user : %w", err))
+			return startupFailed(fmt.Errorf("Tun stack setup error, make sure you are root user : %w", err))
 		}
 
 		if conf.AddRoute && ipSet != nil {
@@ -210,10 +197,11 @@ func Run(conf configs.Config, hooks Hooks) int {
 	} else {
 		vpnStack, err = gvisor.NewStack(vpnClient)
 		if err != nil {
-			return stackFailed(fmt.Errorf("gVisor stack setup error: %w", err))
+			return startupFailed(fmt.Errorf("gVisor stack setup error: %w", err))
 		}
 	}
 
+	hijack := conf.TUNMode && conf.DNSHijack && !conf.TCPTunnelMode
 	useRemoteDNS := !conf.DisableRemoteDNS
 	remoteDNSServer := conf.RemoteDNSServer
 	policyDNSServers, _ := vpnClient.DNSServers()
@@ -236,6 +224,9 @@ func Run(conf configs.Config, hooks Hooks) int {
 		}
 	}
 
+	if hijack && runtime.GOOS == "darwin" && (secondaryDNSServer == "" || secondaryDNSServer == "127.0.0.1") {
+		return startupFailed(fmt.Errorf("set a secondary DNS server distinct from the local DNS listener"))
+	}
 	vpnResolver := resolve.NewResolver(
 		vpnStack,
 		remoteDNSServer,
@@ -260,54 +251,81 @@ func Run(conf configs.Config, hooks Hooks) int {
 		ipAddr := net.ParseIP(customDns.IP)
 		if ipAddr == nil {
 			log.Printf("Custom DNS for host name %s is invalid, SKIP", customDns.HostName)
+			continue
 		}
 		vpnResolver.SetPermanentDNS(customDns.HostName, ipAddr)
 		log.Printf("Add custom DNS: %s -> %s\n", customDns.HostName, customDns.IP)
 	}
-	localResolver := service.NewDnsServer(vpnResolver, []string{remoteDNSServer, conf.SecondaryDNSServer})
+	localResolver := service.NewDnsServer(vpnResolver, []string{remoteDNSServer, secondaryDNSServer})
 	vpnStack.SetupResolve(localResolver)
 	vpnStack.SetupIPPool(vpnResolver.IPPool)
 
-	go vpnStack.Run()
+	if err := vpnStack.Start(fail); err != nil {
+		return startupFailed(err)
+	}
 
 	vpnDialer := dial.NewDialer(vpnStack, vpnResolver, ipResources, conf.ProxyAll, conf.DialDirectProxy)
 	vpnDialer.SetDirectDialer(underlayDialer.DialContext)
 
 	if conf.DNSServerBind != "" {
-		go service.ServeDNS(conf.DNSServerBind, localResolver)
+		if err := service.StartDNS(conf.DNSServerBind, localResolver, fail); err != nil {
+			return startupFailed(err)
+		}
 	}
-	if conf.TUNMode && conf.DNSHijack {
-		clientIP, err := vpnClient.IP()
+	if hijack {
+		// macOS system DNS must remain reachable across virtual IP changes.
+		host := "127.0.0.1"
+		if runtime.GOOS != "darwin" {
+			ip, err := vpnClient.IP()
+			if err != nil {
+				return startupFailed(err)
+			}
+			host = ip.String()
+		}
+		addr := net.JoinHostPort(host, "53")
+		if conf.DNSServerBind != addr && conf.DNSServerBind != ":53" && conf.DNSServerBind != "0.0.0.0:53" {
+			if err := service.StartDNS(addr, localResolver, fail); err != nil {
+				return startupFailed(err)
+			}
+		}
+	}
+	if conf.SocksBind != "" {
+		l, err := net.Listen("tcp", conf.SocksBind)
 		if err != nil {
-			log.Printf("Get client IP failed: %s", err)
-		} else {
-			go service.ServeDNS(clientIP.String()+":53", localResolver)
+			return startupFailed(fmt.Errorf("SOCKS5: %w", err))
 		}
+		go service.NewSocks5Server(l, vpnDialer, vpnResolver, conf.SocksUser, conf.SocksPasswd)()
 	}
-
-	if socksListener != nil {
-		go service.NewSocks5Server(socksListener, vpnDialer, vpnResolver, conf.SocksUser, conf.SocksPasswd)()
+	if conf.HTTPBind != "" {
+		l, err := net.Listen("tcp", conf.HTTPBind)
+		if err != nil {
+			return startupFailed(fmt.Errorf("HTTP: %w", err))
+		}
+		go service.NewHTTPProxyServer(l, vpnDialer)()
 	}
-
-	if httpListener != nil {
-		go service.NewHTTPProxyServer(httpListener, vpnDialer)()
-	}
-
 	if conf.ShadowsocksURL != "" {
-		go service.ServeShadowsocks(vpnDialer, conf.ShadowsocksURL)
-	}
-
-	for _, portForwarding := range conf.PortForwardingList {
-		switch portForwarding.NetworkType {
-		case "tcp":
-			go service.ServeTCPForwarding(vpnDialer.Dial, portForwarding.BindAddress, portForwarding.RemoteAddress)
-		case "udp":
-			go service.ServeUDPForwarding(vpnStack, portForwarding.BindAddress, portForwarding.RemoteAddress)
-		default:
-			log.Printf("Port forwarding: unknown network type %s. Aborting", portForwarding.NetworkType)
+		if err := service.StartShadowsocks(vpnDialer, conf.ShadowsocksURL); err != nil {
+			return startupFailed(err)
 		}
 	}
-
+	for _, p := range conf.PortForwardingList {
+		switch p.NetworkType {
+		case "tcp":
+			err = service.StartTCPForwarding(vpnDialer.Dial, p.BindAddress, p.RemoteAddress, fail)
+		case "udp":
+			err = service.StartUDPForwarding(vpnStack, p.BindAddress, p.RemoteAddress)
+		default:
+			err = fmt.Errorf("unknown forwarding network %q", p.NetworkType)
+		}
+		if err != nil {
+			return startupFailed(err)
+		}
+	}
+	if hijack && shutdown.Err() == nil {
+		if err := hook_func.ConfigureDNS(); err != nil {
+			return startupFailed(err)
+		}
+	}
 	if !conf.DisableKeepAlive {
 		if conf.KeepAliveURL == "" && !useRemoteDNS {
 			log.Println("Keep alive is disabled because remote DNS is disabled, and no KeepAliveURL is provided")
@@ -328,7 +346,7 @@ func Run(conf configs.Config, hooks Hooks) int {
 		}
 		if err := hooks.NotifyReady(status); err != nil {
 			log.Printf("Startup terminal disconnected: %v", err)
-			cancelShutdown()
+			fail(err)
 		}
 	}
 	if runtime.GOOS == "windows" {
@@ -342,25 +360,9 @@ func Run(conf configs.Config, hooks Hooks) int {
 		<-shutdown.Done()
 	}
 
-	log.Println("Shutdown sconnect ......")
-	errs := hook_func.ExecTerminalFunc(context.Background())
-	ok := handle.Finish(conf)
-	result := handle.StopResult(conf, ok)
-	if len(errs) > 0 {
-		result = "error: local shutdown incomplete, check background.log. " + result
-	}
-	if hooks.Complete != nil {
-		hooks.Complete(result)
-	}
-	if !ok {
+	if cause := context.Cause(shutdown); cause != nil && cause != context.Canceled {
+		log.Printf("Stopping sconnect: %v", cause)
 		return 1
-	}
-	if errs != nil {
-		for _, err := range errs {
-			log.Printf("Shutdown sconnect failed: %s", err)
-		}
-	} else {
-		log.Println("Shutdown sconnect success, Bye~")
 	}
 	return 0
 }
