@@ -17,10 +17,10 @@ import (
 
 func zjuServerWorkaround(cfg *configs.Config) {
 	if cfg.Protocol == "atrust" && cfg.ServerAddress == "rvpn.zju.edu.cn" {
-		fmt.Println("ZJU Connect: set default aTrust server address to vpn.zju.edu.cn")
+		fmt.Fprintln(os.Stderr, "sconnect: switched default aTrust server address to vpn.zju.edu.cn")
 		cfg.ServerAddress = "vpn.zju.edu.cn"
 	} else if cfg.Protocol == "easyconnect" && cfg.ServerAddress == "vpn.zju.edu.cn" {
-		fmt.Println("ZJU Connect: set default EasyConnect server address to rvpn.zju.edu.cn")
+		fmt.Fprintln(os.Stderr, "sconnect: switched default EasyConnect server address to rvpn.zju.edu.cn")
 		cfg.ServerAddress = "rvpn.zju.edu.cn"
 	}
 }
@@ -34,18 +34,18 @@ func validateConfig(cfg configs.Config) error {
 	}
 	for _, forwarding := range cfg.PortForwardingList {
 		if forwarding.NetworkType == "" {
-			return errors.New("ZJU Connect: network type is not set")
+			return errors.New("sconnect: port forwarding network type is not set")
 		}
 		if forwarding.BindAddress == "" {
-			return errors.New("ZJU Connect: bind address is not set")
+			return errors.New("sconnect: port forwarding bind address is not set")
 		}
 		if forwarding.RemoteAddress == "" {
-			return errors.New("ZJU Connect: remote address is not set")
+			return errors.New("sconnect: port forwarding remote address is not set")
 		}
 	}
 	for _, entry := range cfg.CustomDNSList {
 		if entry.HostName == "" {
-			return errors.New("ZJU Connect: host name is not set")
+			return errors.New("sconnect: custom DNS host name is not set")
 		}
 		if net.ParseIP(entry.IP) == nil {
 			return fmt.Errorf("invalid custom DNS IP for %s: %q", entry.HostName, entry.IP)
@@ -53,7 +53,7 @@ func validateConfig(cfg configs.Config) error {
 	}
 	for _, domain := range cfg.CustomProxyDomain {
 		if !domainPattern.MatchString(domain) {
-			return fmt.Errorf("ZJU Connect: %s is not a valid domain", domain)
+			return fmt.Errorf("sconnect: %s is not a valid domain", domain)
 		}
 	}
 	return nil
@@ -62,7 +62,7 @@ func validateConfig(cfg configs.Config) error {
 func validateConnectConfig(cfg configs.Config) error {
 	if cfg.Protocol == "easyconnect" {
 		if (cfg.Username == "" || cfg.Password == "") && cfg.TwfID == "" {
-			return errors.New("ZJU Connect: missing required arguments")
+			return errors.New("sconnect: missing required credentials (provide --username/--password or --twf-id)")
 		}
 		return nil
 	}
@@ -78,7 +78,7 @@ func validateConnectConfig(cfg configs.Config) error {
 	}
 	debugCredentialsPresent := cfg.SID != "" && cfg.DeviceID != "" && cfg.ResourceFile != ""
 	if !primaryCredentialsPresent && !debugCredentialsPresent && !app.HasRecoverableATrustSession(cfg) {
-		return errors.New("sconnect: missing required arguments")
+		return errors.New("sconnect: missing required credentials (provide --username/--password or run \"sconnect configure\")")
 	}
 	return nil
 }
@@ -156,17 +156,17 @@ func initialize(args []string) int {
 		}
 		clientData, err := os.ReadFile(conf.ClientDataFile)
 		if err != nil {
-			log.Printf("Read client data file error: %s", err)
+			fmt.Fprintf(os.Stderr, "Error: failed to read client data file: %s\n", err)
 			return 1
 		}
 		if err := atrust.SetTrusted(conf.ServerAddress, conf.ServerPort, clientData, options.TrustDevice, conf.BindInterface, conf.AutoDetectInterface, conf.LocalDNSServer, conf.DebugTLSLogFile); err != nil {
-			fmt.Fprintln(os.Stderr, "Trust/Untrust device error:", err)
+			fmt.Fprintln(os.Stderr, "Error: trust/untrust device failed:", err)
 			return 1
 		}
 		if options.TrustDevice {
-			log.Println("Device trusted successfully")
+			fmt.Println("Device trusted successfully.")
 		} else {
-			log.Println("Device untrusted successfully")
+			fmt.Println("Device untrusted successfully.")
 		}
 		return 0
 	}

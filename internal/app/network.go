@@ -23,22 +23,22 @@ import (
 func startNetwork(shutdown context.Context, conf configs.Config, provider Provider, vpnClient client.Client, direct client.DialContextFunc, fail func(error)) error {
 	ipResources, err := vpnClient.IPResources()
 	if err != nil && !conf.DisableServerConfig {
-		log.Println("No IP resources")
+		log.Warn("No IP resources")
 	}
 
 	ipSet, err := vpnClient.IPSet()
 	if err != nil && !conf.DisableServerConfig {
-		log.Println("No IP set")
+		log.Warn("No IP set")
 	}
 
 	domainResources, err := vpnClient.DomainResources()
 	if err != nil && !conf.DisableServerConfig {
-		log.Println("No domain resources")
+		log.Warn("No domain resources")
 	}
 
 	dnsResource, err := vpnClient.DNSResource()
 	if err != nil && !conf.DisableServerConfig {
-		log.Println("No DNS resource")
+		log.Warn("No DNS resource")
 	}
 
 	ipResources, ipSet, domainResources = provider.EnrichResources(conf, ipResources, ipSet, domainResources)
@@ -75,11 +75,11 @@ func startNetwork(shutdown context.Context, conf configs.Config, provider Provid
 	for _, customDns := range conf.CustomDNSList {
 		ipAddr := net.ParseIP(customDns.IP)
 		if ipAddr == nil {
-			log.Printf("Custom DNS for host name %s is invalid, SKIP", customDns.HostName)
+			log.Warnf("Custom DNS for host name %s is invalid, skipping", customDns.HostName)
 			continue
 		}
 		vpnResolver.SetPermanentDNS(customDns.HostName, ipAddr)
-		log.Printf("Add custom DNS: %s -> %s\n", customDns.HostName, customDns.IP)
+		log.Infof("Added custom DNS: %s -> %s", customDns.HostName, customDns.IP)
 	}
 	localResolver := service.NewDnsServer(vpnResolver, []string{remoteDNSServer, secondaryDNSServer})
 	if t, ok := vpnStack.(*tun.Stack); ok {

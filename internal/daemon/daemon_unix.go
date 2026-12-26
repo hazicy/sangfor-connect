@@ -49,7 +49,7 @@ func takeLock(dir, name string) (*os.File, error) {
 func CheckStopped(dir string) error {
 	f, err := takeLock(dir, "background.lock")
 	if errors.Is(err, unix.EWOULDBLOCK) {
-		return errors.New("background proxy already starting or running")
+		return errors.New("background proxy is already starting or running (run \"sconnect status\" or \"sconnect stop\")")
 	}
 	if err != nil {
 		return err
@@ -196,7 +196,7 @@ func LaunchWorker(dir string, cfg configs.Config, launch WorkerLauncher) error {
 	if err = json.NewEncoder(conn).Encode(workerConfig{cfg, cwd, dir}); err != nil {
 		return err
 	}
-	return awaitReady(conn, logPath)
+	return awaitReady(conn, logPath, cfg)
 }
 
 // DetachWorker spawns a detached child process stripped of SCONNECT_* env vars.
@@ -227,17 +227,25 @@ type startupEvent struct {
 	PID    int
 }
 
-func awaitReady(conn net.Conn, logPath string) error {
+func awaitReady(conn net.Conn, logPath string, cfg configs.Config) error {
 	decoder := json.NewDecoder(conn)
 	input := bufio.NewReader(os.Stdin)
 	for {
 		var event startupEvent
 		if err := decoder.Decode(&event); err != nil {
-			return fmt.Errorf("background startup failed, check %s: %w", logPath, err)
+			return fmt.Errorf("background startup failed (run \"sconnect logs\" or check %s): %w", logPath, err)
 		}
 		switch {
 		case event.PID > 1:
-			fmt.Printf("Proxy started in background (PID %d). Log: %s\n", event.PID, logPath)
+			fmt.Printf("Proxy started in background (PID %d).\n", event.PID)
+			if cfg.SocksBind != "" {
+				fmt.Printf("  SOCKS5: %s\n", cfg.SocksBind)
+			}
+			if cfg.HTTPBind != "" {
+				fmt.Printf("  HTTP:   %s\n", cfg.HTTPBind)
+			}
+			fmt.Printf("  Log:    %s\n", logPath)
+			fmt.Println("Use \"sconnect status\", \"sconnect logs\", or \"sconnect stop\" to manage it.")
 			return nil
 		case event.Read:
 			line, err := input.ReadString('\n')
@@ -351,7 +359,7 @@ func Control(dir, action string) error {
 	f, err := takeLock(dir, "background.lock")
 	if err == nil {
 		f.Close()
-		fmt.Println("Background proxy is not running.")
+		fmt.Println("Background proxy is not running. Run \"sconnect start\" to start it.")
 		return nil
 	}
 	if !errors.Is(err, unix.EWOULDBLOCK) {

@@ -105,7 +105,7 @@ func initializeCommand(args []string) int {
 		if errors.Is(err, pflag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintln(os.Stderr, err)
+		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
 		return 1
 	}
 	return 0
@@ -127,7 +127,7 @@ func runCommand(action string, args []string) error {
 		return daemon.Control(dir, action)
 	case "start", "configure":
 	default:
-		return fmt.Errorf("unknown command %q, see -help", action)
+		return fmt.Errorf("unknown command %q (run \"sconnect --help\" to see available commands)", action)
 	}
 	opts, flags, err := loadCommandOptions(args, os.Environ, action)
 	if err != nil {
@@ -177,7 +177,9 @@ func runCommand(action string, args []string) error {
 		if err = session.WritePrivateFile(path, b, nil, false); err != nil {
 			return err
 		}
-		fmt.Printf("Saved VPN profile to %s (password stored: %t). Run sconnect start.\n", path, profile.Password != "")
+		fmt.Printf("Saved VPN profile to %s\n", path)
+		fmt.Printf("  Protocol: %s\n  Server:   %s:%d\n  Username: %s\n  Password: %t\n", profile.Protocol, profile.Server, profile.Port, profile.Username, profile.Password != "")
+		fmt.Println("Next: run \"sconnect start\" to connect in the background.")
 		return nil
 	}
 	if cfg.ServerAddress == "" {
@@ -203,6 +205,7 @@ func runCommand(action string, args []string) error {
 	if err := validateConnectConfig(cfg); err != nil {
 		return err
 	}
+	fmt.Fprintf(os.Stderr, "Starting background proxy (%s -> %s:%d)...\n", cfg.Protocol, cfg.ServerAddress, cfg.ServerPort)
 	return daemon.Launch(dir, cfg)
 }
 
@@ -230,7 +233,7 @@ func savedProfileProtocol(path string) string {
 func applyProfile(path string, cfg *configs.Config) error {
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		return errors.New("run sconnect configure first, or provide --server or --config")
+		return errors.New("no saved VPN profile found; run \"sconnect configure --server <host> --username <user>\" first, or pass --server / --config")
 	}
 	if err != nil {
 		return err
@@ -252,7 +255,7 @@ func applyProfile(path string, cfg *configs.Config) error {
 func printBackgroundLog(path string) error {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
-		fmt.Println("No background log yet.")
+		fmt.Println("No background log yet. Run \"sconnect start\" to start the proxy.")
 		return nil
 	}
 	if err != nil {

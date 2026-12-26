@@ -24,7 +24,30 @@ func TestDebugPrintfHonorsEnabledState(t *testing.T) {
 
 	EnableDebug()
 	DebugPrintf("visible %d", 2)
-	if !strings.Contains(output.String(), "visible 2") {
-		t.Fatalf("enabled debug output = %q, want visible message", output.String())
+	if !strings.Contains(output.String(), "[DEBUG]") || !strings.Contains(output.String(), "visible 2") {
+		t.Fatalf("enabled debug output = %q, want [DEBUG] and visible message", output.String())
+	}
+}
+
+func TestLogLevelsAndNoColorForNonTTY(t *testing.T) {
+	var output bytes.Buffer
+	previous := stdlog.Writer()
+	stdlog.SetOutput(&output)
+	t.Cleanup(func() {
+		stdlog.SetOutput(previous)
+	})
+
+	Infof("hello %s", "info")
+	Warnf("watch %s", "warn")
+	Errorf("boom %s", "err")
+
+	got := output.String()
+	for _, want := range []string{"[INFO ] hello info", "[WARN ] watch warn", "[ERROR] boom err"} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("output %q missing %q", got, want)
+		}
+	}
+	if strings.Contains(got, "\033[") {
+		t.Fatalf("non-TTY output should not contain ANSI color codes: %q", got)
 	}
 }

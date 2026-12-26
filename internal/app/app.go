@@ -29,13 +29,13 @@ type Hooks struct {
 // until shutdown. It returns the desired process exit code.
 func Run(conf configs.Config, hooks Hooks) (code int) {
 	log.Init()
-	log.Println("Start sconnect " + hooks.Version)
+	log.Infof("Starting sconnect %s", hooks.Version)
 	if conf.DebugDump {
 		log.EnableDebug()
 	}
 	if conf.TUNMode {
 		if err := hook_func.CheckTUN(); err != nil {
-			log.Printf("TUN setup failed: %v", err)
+			log.Errorf("TUN setup failed: %v", err)
 			return 1
 		}
 	}
@@ -47,20 +47,20 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 		LocalDNSServer: conf.LocalDNSServer,
 	})
 	if underlayErr != nil {
-		log.Printf("Create underlay dialer: %v", underlayErr)
+		log.Errorf("Create underlay dialer: %v", underlayErr)
 		return 1
 	}
 	tlsKeyLogWriter, tlsKeyLogErr := keylog.Open(conf.DebugTLSLogFile)
 	if tlsKeyLogErr != nil {
 		_ = underlayDialer.Close()
-		log.Printf("Create TLS key log: %v", tlsKeyLogErr)
+		log.Errorf("Create TLS key log: %v", tlsKeyLogErr)
 		return 1
 	}
 	if conf.DebugPCAPFile != "" {
-		log.Printf("VPN underlay PCAP capture enabled: %s", conf.DebugPCAPFile)
+		log.Infof("VPN underlay PCAP capture enabled: %s", conf.DebugPCAPFile)
 	}
 	if conf.DebugTLSLogFile != "" {
-		log.Printf("TLS key logging enabled: %s", conf.DebugTLSLogFile)
+		log.Infof("TLS key logging enabled: %s", conf.DebugTLSLogFile)
 	}
 
 	signals := []os.Signal{os.Interrupt, syscall.SIGTERM}
@@ -93,7 +93,7 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 		if tlsKeyLogWriter != nil {
 			_ = tlsKeyLogWriter.Close()
 		}
-		log.Printf("VPN protocol error: %v", err)
+		log.Errorf("VPN protocol error: %v", err)
 		return 1
 	}
 
@@ -128,13 +128,13 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 	}
 
 	if err != nil {
-		log.Printf("VPN client setup error: %s", err)
+		log.Errorf("VPN client setup error: %s", err)
 		return 1
 	}
-	log.Printf("VPN client started")
+	log.Info("VPN client started")
 	hook_func.RegisterTerminalFunc("CloseVPNClient", func(context.Context) error { vpnClient.Close(); return nil })
 	if err := startNetwork(shutdown, conf, provider, vpnClient, underlayDialer.DialContext, fail); err != nil {
-		log.Printf("Startup failed: %v", err)
+		log.Errorf("Startup failed: %v", err)
 		return 1
 	}
 
@@ -144,7 +144,7 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 			status = reporter.TunnelStatus
 		}
 		if err := hooks.NotifyReady(status); err != nil {
-			log.Printf("Startup terminal disconnected: %v", err)
+			log.Warnf("Startup terminal disconnected: %v", err)
 			fail(err)
 		}
 	}
@@ -160,7 +160,7 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 	}
 
 	if cause := context.Cause(shutdown); cause != nil && cause != context.Canceled {
-		log.Printf("Stopping sconnect: %v", cause)
+		log.Errorf("Stopping sconnect: %v", cause)
 		return 1
 	}
 	return 0
