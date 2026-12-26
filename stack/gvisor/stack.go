@@ -11,8 +11,7 @@ import (
 	clientpkg "github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/client/easyconnect"
 	"github.com/hazicy/sangfor-connect/internal/hook_func"
-	"github.com/hazicy/sangfor-connect/internal/ippool"
-	"github.com/hazicy/sangfor-connect/internal/zcdns"
+
 	"github.com/hazicy/sangfor-connect/log"
 	"gvisor.dev/gvisor/pkg/buffer"
 	"gvisor.dev/gvisor/pkg/tcpip"
@@ -25,8 +24,6 @@ import (
 
 type Stack struct {
 	gvisorStack *stack.Stack
-	resolve     zcdns.LocalServer
-	ipPool      *ippool.IPPool[[]clientpkg.DomainResource]
 
 	endpoint *Endpoint
 	ipMu     sync.Mutex
@@ -207,14 +204,6 @@ func (s *Stack) updateIP(ip net.IP) error {
 	}
 	s.ip = newAddr
 	return nil
-}
-
-func (s *Stack) SetupResolve(r zcdns.LocalServer) {
-	s.resolve = r
-}
-
-func (s *Stack) SetupIPPool(ipPool *ippool.IPPool[[]clientpkg.DomainResource]) {
-	s.ipPool = ipPool
 }
 
 func (s *Stack) Start(fail func(error)) error {

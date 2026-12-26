@@ -4,23 +4,18 @@ import (
 	"context"
 	"errors"
 	"fmt"
-
 	"net"
 	"os"
 	"os/exec"
 	"slices"
 	"strings"
-
-	"github.com/hazicy/sangfor-connect/configs"
 )
 
-func init() {
-	RegisterInitialFunc("check tun mode cap", func(_ context.Context, c configs.Config) error {
-		if c.TUNMode && os.Geteuid() != 0 {
-			return errors.New("run TUN mode using sudo to grant necessary permissions")
-		}
-		return nil
-	})
+func CheckTUN() error {
+	if os.Geteuid() != 0 {
+		return errors.New("run TUN mode using sudo to grant necessary permissions")
+	}
+	return nil
 }
 
 func ConfigureDNS() error {

@@ -2,14 +2,10 @@ package tcptunnel
 
 import (
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/internal/ippool"
-	"github.com/hazicy/sangfor-connect/internal/zcdns"
 )
 
 type Stack struct {
-	client  client.Client
-	resolve zcdns.LocalServer
-	ipPool  *ippool.IPPool[[]client.DomainResource]
+	client client.Client
 }
 
 func (s *Stack) Start(func(error)) error { return nil }
@@ -19,12 +15,4 @@ func NewStack(client client.Client) (*Stack, error) {
 		client: client,
 	}
 	return s, nil
-}
-
-func (s *Stack) SetupResolve(r zcdns.LocalServer) {
-	s.resolve = r
-}
-
-func (s *Stack) SetupIPPool(ipPool *ippool.IPPool[[]client.DomainResource]) {
-	s.ipPool = ipPool
 }

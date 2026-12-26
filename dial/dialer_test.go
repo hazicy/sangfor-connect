@@ -7,9 +7,9 @@ import (
 	"testing"
 
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/internal/ippool"
+
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
-	"github.com/hazicy/sangfor-connect/internal/zcdns"
+
 	"github.com/hazicy/sangfor-connect/resolve"
 )
 
@@ -98,9 +98,6 @@ type capturingStack struct {
 	ipResource     client.IPResource
 }
 
-func (s *capturingStack) Run()                                                {}
-func (s *capturingStack) SetupResolve(zcdns.LocalServer)                      {}
-func (s *capturingStack) SetupIPPool(*ippool.IPPool[[]client.DomainResource]) {}
 func (s *capturingStack) DialTCP(ctx context.Context, _ *net.TCPAddr) (net.Conn, error) {
 	if resource, ok := ctx.Value(resolve.ContextKeyDomainResource).(client.DomainResource); ok {
 		s.domainResource = resource

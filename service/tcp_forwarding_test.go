@@ -9,8 +9,7 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/dial"
-	"github.com/hazicy/sangfor-connect/internal/ippool"
-	"github.com/hazicy/sangfor-connect/internal/zcdns"
+
 	"github.com/hazicy/sangfor-connect/resolve"
 )
 
@@ -71,9 +70,6 @@ type forwardingCapturingStack struct {
 	prefersL3 bool
 }
 
-func (*forwardingCapturingStack) Run()                                                {}
-func (*forwardingCapturingStack) SetupResolve(zcdns.LocalServer)                      {}
-func (*forwardingCapturingStack) SetupIPPool(*ippool.IPPool[[]client.DomainResource]) {}
 func (s *forwardingCapturingStack) DialTCP(ctx context.Context, address *net.TCPAddr) (net.Conn, error) {
 	s.address = address
 	s.resource, _ = ctx.Value(resolve.ContextKeyIPResource).(client.IPResource)
