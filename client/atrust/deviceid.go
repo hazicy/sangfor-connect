@@ -8,14 +8,13 @@ import (
 	"strings"
 )
 
-// calculateDeviceID mirrors libeaio_agentid's createCalculateStr +
-// calculateEaioDeviceIdMd5:
+// calculateDeviceID mirrors aTrustCore's sangfor::generateDeviceId:
 //
-//	calcStr  = osPID + firstSorted(diskSNs) + firstSorted(macAddrs)
-//	deviceID = lower(hex(MD5(calcStr)))
+//	calcStr  = osPID + firstSorted(diskSNs) + firstSorted(macAddrs) + osInstallDate + "md5"
+//	deviceID = UPPER(hex(MD5(calcStr)))
 //
-// In modern aTrust (after cleanMutableFactor), only osPID is used so the
-// device ID remains stable across disk/MAC changes.
+// In modern aTrust (DeviceId_1.0.0.3), disk_mark, mac_mark and os_install_date
+// are empty on macOS, so calcStr is osPID + "md5".
 func calculateDeviceID(osPID string, diskSNs, macAddrs []string) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(osPID))
@@ -34,8 +33,9 @@ func calculateDeviceID(osPID string, diskSNs, macAddrs []string) string {
 	if b.Len() == 0 {
 		return ""
 	}
+	b.WriteString("md5")
 	sum := md5.Sum([]byte(b.String()))
-	return hex.EncodeToString(sum[:])
+	return strings.ToUpper(hex.EncodeToString(sum[:]))
 }
 
 // collectDeviceID computes the real hardware-based aTrust device ID for the

@@ -4,14 +4,15 @@ import (
 	"crypto/md5"
 	"encoding/hex"
 	"net"
+	"strings"
 	"testing"
 )
 
 func TestCalculateDeviceID(t *testing.T) {
 	t.Run("ospid only", func(t *testing.T) {
 		got := calculateDeviceID("C02TESTSERIAL", nil, nil)
-		sum := md5.Sum([]byte("C02TESTSERIAL"))
-		want := hex.EncodeToString(sum[:])
+		sum := md5.Sum([]byte("C02TESTSERIALmd5"))
+		want := strings.ToUpper(hex.EncodeToString(sum[:]))
 		if got != want {
 			t.Fatalf("calculateDeviceID = %q, want %q", got, want)
 		}
@@ -19,8 +20,8 @@ func TestCalculateDeviceID(t *testing.T) {
 
 	t.Run("with sorted disk and mac factors", func(t *testing.T) {
 		got := calculateDeviceID("OSPID", []string{"DISK-B", "DISK-A"}, []string{"ff:ee:dd:cc:bb:aa", "00:11:22:33:44:55"})
-		sum := md5.Sum([]byte("OSPIDDISK-A00:11:22:33:44:55"))
-		want := hex.EncodeToString(sum[:])
+		sum := md5.Sum([]byte("OSPIDDISK-A00:11:22:33:44:55md5"))
+		want := strings.ToUpper(hex.EncodeToString(sum[:]))
 		if got != want {
 			t.Fatalf("calculateDeviceID = %q, want %q", got, want)
 		}
