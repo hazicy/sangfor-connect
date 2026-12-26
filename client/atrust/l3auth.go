@@ -272,7 +272,10 @@ func tunnelPlatform(goos string) string {
 	case "linux":
 		return "Linux"
 	default:
-		return strings.Title(goos)
+		if goos == "" {
+			return ""
+		}
+		return strings.ToUpper(goos[:1]) + goos[1:]
 	}
 }
 
