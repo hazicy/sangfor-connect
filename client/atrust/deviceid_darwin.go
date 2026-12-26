@@ -27,6 +27,10 @@ func platformOSPID() string {
 	return strings.TrimSpace(string(match[1]))
 }
 
+func platformOSInstallDate() string {
+	return ""
+}
+
 func platformMACAddresses() []string {
 	seen := make(map[string]struct{})
 	var macs []string

@@ -13,9 +13,10 @@ import (
 //	calcStr  = osPID + firstSorted(diskSNs) + firstSorted(macAddrs) + osInstallDate + "md5"
 //	deviceID = UPPER(hex(MD5(calcStr)))
 //
-// In modern aTrust (DeviceId_1.0.0.3), disk_mark, mac_mark and os_install_date
-// are empty on macOS, so calcStr is osPID + "md5".
-func calculateDeviceID(osPID string, diskSNs, macAddrs []string) string {
+// In modern aTrust (DeviceId_1.0.0.3), disk_mark and mac_mark are empty;
+// os_install_date is empty on macOS/Linux and formatted as "%Y/%m/%d, %H:%M:%S"
+// from HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\InstallDate on Windows.
+func calculateDeviceID(osPID string, diskSNs, macAddrs []string, osInstallDate string) string {
 	var b strings.Builder
 	b.WriteString(strings.TrimSpace(osPID))
 
@@ -29,6 +30,7 @@ func calculateDeviceID(osPID string, diskSNs, macAddrs []string) string {
 		sort.Strings(sorted)
 		b.WriteString(sorted[0])
 	}
+	b.WriteString(strings.TrimSpace(osInstallDate))
 
 	if b.Len() == 0 {
 		return ""
@@ -43,7 +45,7 @@ func calculateDeviceID(osPID string, diskSNs, macAddrs []string) string {
 // the platform identifier cannot be read.
 func collectDeviceID() string {
 	if osPID := platformOSPID(); osPID != "" {
-		if id := calculateDeviceID(osPID, nil, nil); id != "" {
+		if id := calculateDeviceID(osPID, nil, nil, platformOSInstallDate()); id != "" {
 			return id
 		}
 	}
