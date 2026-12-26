@@ -34,6 +34,9 @@ const (
 	cmdHeartbeatResp = 0x95
 	cmdSecondVipResp = 0x96
 
+	heartbeatRead  uint32 = 1
+	heartbeatWrite uint32 = 2
+
 	defaultHeartbeatInterval  = 5 * time.Second
 	defaultHeartbeatMissLimit = 3
 	defaultAuthTimeout        = 5 * time.Second
@@ -88,7 +91,7 @@ type l3TunnelConn struct {
 	heartbeatInterval  time.Duration
 	heartbeatMissLimit int32
 	heartbeatMisses    int32
-	heartbeatHasWrite  uint32
+	heartbeatActivity  atomic.Uint32
 	authWake           chan struct{}
 	writeFrameHook     func([]byte) error
 	dataStream         []byte
@@ -262,6 +265,9 @@ func (c *l3TunnelConn) readLoop() {
 				return
 			}
 			c.dataStream = remaining
+			if len(packets) > 0 {
+				c.heartbeatActivity.Or(heartbeatRead)
+			}
 			if log.DebugEnabled() {
 				log.DebugPrintf("l3-tunnel recv data packets=%d payloadLen=%d buffered=%d", len(packets), len(fr.payload), len(remaining))
 			}
@@ -279,7 +285,7 @@ func (c *l3TunnelConn) readLoop() {
 			c.handleSecondVipResp(fr.status, fr.payload)
 		case cmdHeartbeatResp:
 			log.DebugPrintf("l3-tunnel recv heartbeat")
-			atomic.StoreUint32(&c.heartbeatHasWrite, 0)
+			c.heartbeatActivity.Store(0)
 			atomic.StoreInt32(&c.heartbeatMisses, 0)
 		default:
 			log.DebugPrintf("l3-tunnel ignore cmd 0x%02x", fr.cmd)
@@ -333,18 +339,7 @@ func (c *l3TunnelConn) heartbeatLoop() {
 		select {
 		case <-ticker.C:
 			c.conntrackMgr.removeExpired()
-			if atomic.SwapUint32(&c.heartbeatHasWrite, 0) != 0 {
-				atomic.StoreInt32(&c.heartbeatMisses, 0)
-				continue
-			}
-			misses := atomic.LoadInt32(&c.heartbeatMisses)
-			if misses >= missLimit {
-				log.DebugPrintf("l3-tunnel heartbeat timed out after %d missed responses", misses)
-				_ = c.Close()
-				return
-			}
-			atomic.AddInt32(&c.heartbeatMisses, 1)
-			if !c.sendHeartbeat() {
+			if !c.heartbeatTick(missLimit) {
 				return
 			}
 		case <-c.closeCh:
@@ -353,7 +348,21 @@ func (c *l3TunnelConn) heartbeatLoop() {
 	}
 }
 
-func (c *l3TunnelConn) sendHeartbeat() bool {
+func (c *l3TunnelConn) heartbeatTick(missLimit int32) bool {
+	// A successful local write alone cannot prove that the peer is reachable.
+	// Consume both directions together so activity never spans two intervals.
+	if c.heartbeatActivity.Swap(0) == heartbeatRead|heartbeatWrite {
+		atomic.StoreInt32(&c.heartbeatMisses, 0)
+		return true
+	}
+	misses := atomic.LoadInt32(&c.heartbeatMisses)
+	if misses >= missLimit {
+		log.DebugPrintf("l3-tunnel heartbeat timed out after %d missed responses", misses)
+		_ = c.Close()
+		return false
+	}
+	atomic.AddInt32(&c.heartbeatMisses, 1)
+
 	if err := c.writeFrame([]byte{l3Version, cmdHeartbeatReq, 0x00, 0x00}); err != nil {
 		log.DebugPrintf("l3-tunnel heartbeat write failed: %v", err)
 		_ = c.Close()
@@ -612,7 +621,7 @@ func (c *l3TunnelConn) writeFrame(data []byte) error {
 	if c.writeFrameHook != nil {
 		err := c.writeFrameHook(data)
 		if err == nil {
-			atomic.StoreUint32(&c.heartbeatHasWrite, 1)
+			c.heartbeatActivity.Or(heartbeatWrite)
 		}
 		return err
 	}
@@ -624,7 +633,7 @@ func (c *l3TunnelConn) writeFrame(data []byte) error {
 		return io.ErrShortWrite
 	}
 	if err == nil {
-		atomic.StoreUint32(&c.heartbeatHasWrite, 1)
+		c.heartbeatActivity.Or(heartbeatWrite)
 	}
 	return err
 }

@@ -576,7 +576,7 @@ func TestReadLoopProcessesControlFramesWhenIncomingQueueIsFull(t *testing.T) {
 		conntrackMgr: newConntrackMgr(),
 	}
 	atomic.StoreInt32(&conn.heartbeatMisses, 2)
-	atomic.StoreUint32(&conn.heartbeatHasWrite, 1)
+	conn.heartbeatActivity.Store(heartbeatWrite)
 	conn.incoming <- []byte("already queued")
 	done := make(chan struct{})
 	go func() {
@@ -592,8 +592,8 @@ func TestReadLoopProcessesControlFramesWhenIncomingQueueIsFull(t *testing.T) {
 	if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 0 {
 		t.Fatalf("heartbeat misses = %d, want control response processed", misses)
 	}
-	if hasWrite := atomic.LoadUint32(&conn.heartbeatHasWrite); hasWrite != 0 {
-		t.Fatalf("heartbeat hasWrite = %d, want control response to clear activity", hasWrite)
+	if activity := conn.heartbeatActivity.Load(); activity != 0 {
+		t.Fatalf("heartbeat activity = %d, want control response to clear activity", activity)
 	}
 	if got := <-conn.incoming; !bytes.Equal(got, []byte("already queued")) {
 		t.Fatalf("full queue content changed to % X", got)
@@ -671,77 +671,79 @@ func TestHeartbeatWaitsForFirstInterval(t *testing.T) {
 	_ = conn.Close()
 }
 
-func TestHeartbeatSuccessfulCommandWriteSuppressesProbe(t *testing.T) {
-	transport := &trackingNetConn{closed: make(chan struct{})}
-	written := make(chan []byte, 2)
+func TestDataFrameRecordsHeartbeatRead(t *testing.T) {
+	packet := makeUDPPacket(12345, 53)
+	frame := append([]byte{l3Version, cmdDataResp, byte(len(packet) >> 8), byte(len(packet))}, packet...)
 	conn := &l3TunnelConn{
-		tlsConn:            tls.Client(transport, &tls.Config{InsecureSkipVerify: true}),
-		closeCh:            make(chan struct{}),
-		conntrackMgr:       newConntrackMgr(),
-		heartbeatInterval:  40 * time.Millisecond,
-		heartbeatMissLimit: 2,
-		writeFrameHook: func(frame []byte) error {
-			written <- append([]byte(nil), frame...)
-			return nil
-		},
+		tlsConn:      tls.Client(&trackingNetConn{closed: make(chan struct{})}, &tls.Config{InsecureSkipVerify: true}),
+		reader:       bufio.NewReader(bytes.NewReader(frame)),
+		closeCh:      make(chan struct{}),
+		incoming:     make(chan []byte, 1),
+		conntrackMgr: newConntrackMgr(),
 	}
-	atomic.StoreInt32(&conn.heartbeatMisses, 1)
-	if err := conn.writeFrame([]byte{l3Version, cmdDataReq}); err != nil {
-		t.Fatal(err)
+	conn.readLoop()
+	if got := conn.heartbeatActivity.Load(); got != heartbeatRead {
+		t.Fatalf("activity = %d, want read only", got)
 	}
-	<-written
-	go conn.heartbeatLoop()
-
-	time.Sleep(60 * time.Millisecond)
-	if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 0 {
-		t.Fatalf("heartbeat misses = %d, want command activity to clear misses", misses)
-	}
-	select {
-	case frame := <-written:
-		t.Fatalf("heartbeat sent despite command activity: % X", frame)
-	default:
-	}
-	_ = conn.Close()
 }
 
-func TestSuccessfulHeartbeatWriteClearsMissesOnNextTick(t *testing.T) {
+func TestHeartbeatRequiresBidirectionalActivity(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		activity   uint32
+		wantMisses int32
+	}{
+		{"idle", 0, 2},
+		{"read only", heartbeatRead, 2},
+		{"write only", heartbeatWrite, 2},
+		{"both", heartbeatRead | heartbeatWrite, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			probes := 0
+			conn := &l3TunnelConn{heartbeatMisses: 1, writeFrameHook: func([]byte) error { probes++; return nil }}
+			conn.heartbeatActivity.Store(tc.activity)
+			if !conn.heartbeatTick(3) || conn.heartbeatMisses != tc.wantMisses {
+				t.Fatalf("misses = %d, want %d", conn.heartbeatMisses, tc.wantMisses)
+			}
+			if (probes == 0) != (tc.wantMisses == 0) {
+				t.Fatalf("unexpected probe count: %d", probes)
+			}
+			if !conn.heartbeatTick(3) || conn.heartbeatMisses != tc.wantMisses+1 {
+				t.Fatal("stale activity suppressed next probe")
+			}
+		})
+	}
+}
+
+func TestSuccessfulWritesWithoutRepliesCloseTunnel(t *testing.T) {
 	transport := &trackingNetConn{closed: make(chan struct{})}
-	written := make(chan []byte, 2)
+	probes := 0
 	conn := &l3TunnelConn{
-		tlsConn:            tls.Client(transport, &tls.Config{InsecureSkipVerify: true}),
-		closeCh:            make(chan struct{}),
-		conntrackMgr:       newConntrackMgr(),
-		heartbeatInterval:  30 * time.Millisecond,
-		heartbeatMissLimit: 2,
+		tlsConn: tls.Client(transport, &tls.Config{InsecureSkipVerify: true}),
+		closeCh: make(chan struct{}),
 		writeFrameHook: func(frame []byte) error {
-			written <- append([]byte(nil), frame...)
+			if frame[1] == cmdHeartbeatReq {
+				probes++
+			}
 			return nil
 		},
 	}
-	go conn.heartbeatLoop()
-
-	select {
-	case frame := <-written:
-		if !bytes.Equal(frame, []byte{l3Version, cmdHeartbeatReq, 0x00, 0x00}) {
-			t.Fatalf("first idle frame = % X, want heartbeat", frame)
+	for i := 0; i < 3; i++ {
+		if err := conn.writeFrame([]byte{l3Version, cmdDataReq}); err != nil {
+			t.Fatal(err)
 		}
-	case <-time.After(time.Second):
-		t.Fatal("idle heartbeat was not sent")
+		if !conn.heartbeatTick(defaultHeartbeatMissLimit) {
+			t.Fatal("closed before three missed replies")
+		}
 	}
-	if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 1 {
-		t.Fatalf("misses after heartbeat = %d, want 1", misses)
-	}
-
-	time.Sleep(45 * time.Millisecond)
-	if misses := atomic.LoadInt32(&conn.heartbeatMisses); misses != 0 {
-		t.Fatalf("misses after successful heartbeat activity = %d, want 0", misses)
+	if conn.heartbeatTick(defaultHeartbeatMissLimit) || probes != 3 {
+		t.Fatalf("expected timeout after three probes, got %d", probes)
 	}
 	select {
-	case frame := <-written:
-		t.Fatalf("next tick sent a heartbeat instead of consuming hasWrite: % X", frame)
+	case <-conn.closeCh:
 	default:
+		t.Fatal("tunnel still open")
 	}
-	_ = conn.Close()
 }
 
 func TestFailedCommandWriteDoesNotSetHeartbeatActivity(t *testing.T) {
@@ -749,7 +751,7 @@ func TestFailedCommandWriteDoesNotSetHeartbeatActivity(t *testing.T) {
 	if err := conn.writeFrame([]byte{l3Version, cmdDataReq}); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("writeFrame() error = %v, want closed pipe", err)
 	}
-	if atomic.LoadUint32(&conn.heartbeatHasWrite) != 0 {
+	if conn.heartbeatActivity.Load() != 0 {
 		t.Fatal("failed command write set heartbeat activity")
 	}
 }
