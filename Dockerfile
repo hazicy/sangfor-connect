@@ -21,9 +21,8 @@ FROM base AS build
 RUN --mount=target=. \
     --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
-    # go build -ldflags="-w -s" -o /app/main ./cmd/openwrt-wan-reconnect/*.go
     go build -v -o /app/sconnect -trimpath \
-    -ldflags "-s -w -buildid= -X main.zjuConnectVersion=${VERSION} -X main.CommitID=${COMMIT_ID}" .
+    -ldflags "-s -w -buildid= -X main.sconnectVersion=${VERSION} -X main.CommitID=${COMMIT_ID}" .
 
 # Import the binary from build stage
 FROM gcr.io/distroless/static AS prd
