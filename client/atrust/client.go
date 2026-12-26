@@ -77,6 +77,7 @@ type Client struct {
 	NodeGroups       map[string]NodeGroup
 	BestNodes        map[string]string
 	BestNodesRWMutex sync.RWMutex
+	probeNodes       chan struct{}
 
 	ipMu sync.RWMutex
 	ip   net.IP // Client IP
@@ -98,6 +99,7 @@ type Client struct {
 func NewClient(options ClientOptions) *Client {
 	lifecycleCtx, lifecycleCancel := context.WithCancel(context.Background())
 	return &Client{
+		probeNodes:      make(chan struct{}, 1),
 		Username:        options.Session.Username,
 		SID:             options.Session.SID,
 		DeviceID:        options.Session.DeviceID,
@@ -495,12 +497,15 @@ func (c *Client) SetupContext(ctx context.Context, options SetupOptions) ([]byte
 	c.l3TunnelMu.Lock()
 	c.l3Tunnel = l3Tunnel
 	c.l3TunnelMu.Unlock()
+	if watcher, ok := c.underlayDialer.(interface{ WatchNetwork(context.Context, func()) }); ok {
+		go watcher.WatchNetwork(c.lifecycleCtx, l3Tunnel.networkChanged)
+	}
 	if options.SessionRefreshInterval > 0 {
 		c.startSessionRefresh(sess.WithContext(c.lifecycleCtx).Refresh, clientAuthData, options.SaveClientData, options.SessionRefreshInterval)
 	}
 
 	if options.BestNodesRefreshInterval > 0 {
-		go c.updateBestNodes(c.lifecycleCtx, options.BestNodesRefreshInterval)
+		go runNodeProbes(c.lifecycleCtx, options.BestNodesRefreshInterval, c.probeNodes, c.updateBestNodes)
 	}
 
 	return authData, nil

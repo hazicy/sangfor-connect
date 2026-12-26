@@ -38,6 +38,7 @@ type L3Tunnel struct {
 
 type l3TunnelConnectCall struct {
 	done chan struct{}
+	wake chan struct{}
 	conn *l3TunnelConn
 	err  error
 }
@@ -150,18 +151,23 @@ func (t *L3Tunnel) getConn(nodeGroupID string) (*l3TunnelConn, error) {
 		t.connsMu.Unlock()
 		return conn, nil
 	}
-	if call := t.connecting[nodeGroupID]; call != nil {
-		t.connsMu.Unlock()
-		return t.waitConnectCall(call)
+	call := t.connectLocked(nodeGroupID, true)
+	t.connsMu.Unlock()
+	return t.waitConnectCall(call)
+}
+
+// connectLocked shares one dial and retry loop per node group. Caller holds connsMu.
+func (t *L3Tunnel) connectLocked(group string, immediate bool) *l3TunnelConnectCall {
+	if call := t.connecting[group]; call != nil {
+		return call
 	}
-	call := &l3TunnelConnectCall{done: make(chan struct{})}
 	if t.connecting == nil {
 		t.connecting = make(map[string]*l3TunnelConnectCall)
 	}
-	t.connecting[nodeGroupID] = call
-	t.connsMu.Unlock()
-	go t.connectWithRetry(nodeGroupID, call, true)
-	return t.waitConnectCall(call)
+	call := &l3TunnelConnectCall{done: make(chan struct{}), wake: make(chan struct{}, 1)}
+	t.connecting[group] = call
+	go t.connectWithRetry(group, call, immediate)
+	return call
 }
 
 func (t *L3Tunnel) waitConnectCall(call *l3TunnelConnectCall) (*l3TunnelConn, error) {
@@ -175,10 +181,7 @@ func (t *L3Tunnel) waitConnectCall(call *l3TunnelConnectCall) (*l3TunnelConn, er
 
 func (t *L3Tunnel) connectConn(nodeGroupID string) (*l3TunnelConn, error) {
 	t.client.BestNodesRWMutex.RLock()
-	addr := t.client.BestNodes[nodeGroupID]
-	if addr == "" {
-		addr = t.client.BestNodes[t.client.MajorNodeGroup]
-	}
+	addr := nodeAddress(t.client.BestNodes, nodeGroupID, t.client.MajorNodeGroup)
 	t.client.BestNodesRWMutex.RUnlock()
 	if addr == "" {
 		return nil, fmt.Errorf("no available node for group %s", nodeGroupID)
@@ -232,18 +235,24 @@ func (t *L3Tunnel) evictConn(nodeGroupID string, conn *l3TunnelConn) {
 	}
 }
 
-func (t *L3Tunnel) evictStaleConns(bestNodes map[string]string, majorNodeGroup string) {
+func (t *L3Tunnel) nodesChanged(previous, bestNodes map[string]string, majorNodeGroup string) {
 	t.connsMu.Lock()
-	stale := make([]*l3TunnelConn, 0)
-	for group, conn := range t.conns {
-		addr := bestNodes[group]
-		if addr == "" {
-			addr = bestNodes[majorNodeGroup]
+	for group, call := range t.connecting {
+		addr := nodeAddress(bestNodes, group, majorNodeGroup)
+		if addr != "" && addr != nodeAddress(previous, group, majorNodeGroup) {
+			signalChange(call.wake)
 		}
+	}
+	var stale []*l3TunnelConn
+	for group, conn := range t.conns {
+		addr := nodeAddress(bestNodes, group, majorNodeGroup)
 		if addr != "" && conn.addr != addr {
 			delete(t.conns, group)
 			t.disconnected(group, conn, "node changed")
 			stale = append(stale, conn)
+			if t.connect != nil {
+				t.connectLocked(group, true)
+			}
 		}
 	}
 	t.connsMu.Unlock()
@@ -284,17 +293,29 @@ func (t *L3Tunnel) startReconnect(nodeGroupID string) {
 	default:
 	}
 	t.connsMu.Lock()
-	if t.conns[nodeGroupID] != nil || t.connecting[nodeGroupID] != nil {
-		t.connsMu.Unlock()
-		return
+	if t.conns[nodeGroupID] == nil {
+		t.connectLocked(nodeGroupID, false)
 	}
-	if t.connecting == nil {
-		t.connecting = make(map[string]*l3TunnelConnectCall)
-	}
-	call := &l3TunnelConnectCall{done: make(chan struct{})}
-	t.connecting[nodeGroupID] = call
 	t.connsMu.Unlock()
-	go t.connectWithRetry(nodeGroupID, call, false)
+}
+
+// A buffered signal also covers the transition from a failed dial to a retry wait.
+func (t *L3Tunnel) networkChanged() {
+	t.connsMu.Lock()
+	defer t.connsMu.Unlock()
+	for _, call := range t.connecting {
+		signalChange(call.wake)
+	}
+	for _, conn := range t.conns {
+		signalChange(conn.probeNow)
+	}
+}
+
+func signalChange(ch chan struct{}) {
+	select {
+	case ch <- struct{}{}:
+	default:
+	}
 }
 
 func (t *L3Tunnel) connectWithRetry(nodeGroupID string, call *l3TunnelConnectCall, immediate bool) {
@@ -307,13 +328,10 @@ func (t *L3Tunnel) connectWithRetry(nodeGroupID string, call *l3TunnelConnectCal
 			timer := time.NewTimer(interval)
 			select {
 			case <-timer.C:
+			case <-call.wake:
+				timer.Stop()
 			case <-t.closeCh:
-				if !timer.Stop() {
-					select {
-					case <-timer.C:
-					default:
-					}
-				}
+				timer.Stop()
 				t.finishConnect(nodeGroupID, call, nil, net.ErrClosed)
 				return
 			}
@@ -322,6 +340,9 @@ func (t *L3Tunnel) connectWithRetry(nodeGroupID string, call *l3TunnelConnectCal
 		if err == nil {
 			t.finishConnect(nodeGroupID, call, conn, nil)
 			return
+		}
+		if attempt+1 >= 2 {
+			signalChange(t.client.probeNodes)
 		}
 		log.DebugPrintf("l3-tunnel connect attempt %d failed for group %s: %v", attempt+1, nodeGroupID, err)
 	}
@@ -358,5 +379,33 @@ func (t *L3Tunnel) finishConnect(nodeGroupID string, call *l3TunnelConnectCall, 
 		_ = conn.Close()
 	} else if err == nil {
 		go t.forwardFromConn(nodeGroupID, conn)
+	}
+}
+
+// WaitForDNSRecovery waits only for an existing connection attempt for the DNS node.
+func (c *Client) WaitForDNSRecovery(ctx context.Context, server net.IP) bool {
+	c.l3TunnelMu.Lock()
+	t := c.l3Tunnel
+	c.l3TunnelMu.Unlock()
+	if t == nil {
+		return false
+	}
+	resource, ok := matchL3IPResource(t.resourceIndex, server, "udp", 53)
+	if !ok {
+		return false
+	}
+	t.connsMu.Lock()
+	call := t.connecting[resource.NodeGroupID]
+	t.connsMu.Unlock()
+	if call == nil {
+		return false
+	}
+	select {
+	case <-call.done:
+		return call.err == nil && call.conn != nil
+	case <-ctx.Done():
+		return false
+	case <-t.closeCh:
+		return false
 	}
 }

@@ -232,6 +232,9 @@ func (d *Dialer) Dial(ctx context.Context, network string, addr string) (net.Con
 	if ip = net.ParseIP(host); ip == nil {
 		ctx, ip, err = d.resolver.Resolve(ctx, host)
 		if err != nil {
+			if errors.Is(err, resolve.ErrVPNDNS) || ctx.Err() != nil {
+				return nil, err
+			}
 			return d.dialDirectHost(ctx, network, addr)
 		}
 

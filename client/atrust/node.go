@@ -119,27 +119,53 @@ func nodeProbeScore(result *ping.Result) (time.Duration, bool) {
 	return result.Avg() + time.Duration(result.Failed())*penalty, true
 }
 
-func (c *Client) updateBestNodes(ctx context.Context, interval time.Duration) {
-	ticker := time.NewTicker(interval)
-	defer ticker.Stop()
-
+// Periodic and failure-triggered probes share one worker across all node groups.
+func runNodeProbes(ctx context.Context, interval time.Duration, requests <-chan struct{}, probe func(context.Context)) {
+	timer := time.NewTimer(interval)
+	defer timer.Stop()
+	var nextFast time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return
-		case <-ticker.C:
+		case <-timer.C:
+		case <-requests:
+			if time.Now().Before(nextFast) {
+				continue
+			}
+			log.Printf("L3 tunnel repeatedly failed to connect, checking available nodes")
 		}
-
-		bestNodes := getBestNodes(ctx, c.NodeGroups, c.underlayDialer.DialContext, c.tlsKeyLogWriter)
-		c.BestNodesRWMutex.Lock()
-		c.BestNodes = bestNodes
-		c.BestNodesRWMutex.Unlock()
-
-		c.l3TunnelMu.Lock()
-		tunnel := c.l3Tunnel
-		c.l3TunnelMu.Unlock()
-		if tunnel != nil {
-			tunnel.evictStaleConns(bestNodes, c.MajorNodeGroup)
+		if ctx.Err() != nil {
+			return
 		}
+		probe(ctx)
+		nextFast = time.Now().Add(time.Minute)
+		timer.Reset(interval)
 	}
+}
+
+func (c *Client) updateBestNodes(ctx context.Context) {
+	bestNodes := getBestNodes(ctx, c.NodeGroups, c.underlayDialer.DialContext, c.tlsKeyLogWriter)
+	// A probe during a network outage cannot replace the last usable routes.
+	if ctx.Err() != nil || len(bestNodes) == 0 {
+		return
+	}
+	c.BestNodesRWMutex.Lock()
+	previous := c.BestNodes
+	c.BestNodes = bestNodes
+	c.BestNodesRWMutex.Unlock()
+
+	c.l3TunnelMu.Lock()
+	tunnel := c.l3Tunnel
+	c.l3TunnelMu.Unlock()
+	if tunnel != nil {
+		tunnel.nodesChanged(previous, bestNodes, c.MajorNodeGroup)
+	}
+}
+
+func nodeAddress(nodes map[string]string, group, major string) string {
+	if addr := nodes[group]; addr != "" {
+		return addr
+	}
+	return nodes[major]
 }

@@ -37,6 +37,7 @@ const (
 	heartbeatRead  uint32 = 1
 	heartbeatWrite uint32 = 2
 
+	tunnelIOTimeout           = 30 * time.Second
 	defaultHeartbeatInterval  = 5 * time.Second
 	defaultHeartbeatMissLimit = 3
 	defaultAuthTimeout        = 5 * time.Second
@@ -94,6 +95,7 @@ type l3TunnelConn struct {
 	heartbeatMissLimit int32
 	heartbeatMisses    int32
 	heartbeatActivity  atomic.Uint32
+	probeNow           chan struct{}
 	authWake           chan struct{}
 	writeFrameHook     func([]byte) error
 	dataStream         []byte
@@ -209,6 +211,7 @@ func newL3TunnelConn(ctx context.Context, dialTLS func(context.Context, string, 
 		info:               info,
 		onVIP:              onVIP,
 		heartbeatInterval:  defaultHeartbeatInterval,
+		probeNow:           make(chan struct{}, 1),
 		heartbeatMissLimit: defaultHeartbeatMissLimit,
 		authWake:           make(chan struct{}, 1),
 	}
@@ -253,6 +256,11 @@ func (c *l3TunnelConn) closeWithReason(reason string) error {
 
 func (c *l3TunnelConn) readLoop() {
 	for {
+		// Bound the entire frame, including a stalled partial header or payload.
+		if err := c.tlsConn.SetReadDeadline(time.Now().Add(tunnelIOTimeout)); err != nil {
+			_ = c.closeWithReason("read deadline: " + err.Error())
+			return
+		}
 		fr, err := c.readFrame()
 		if err != nil {
 			log.DebugPrintf("l3-tunnel read frame failed: %v", err)
@@ -341,14 +349,27 @@ func (c *l3TunnelConn) heartbeatLoop() {
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
+	// Wall time includes laptop sleep even when the monotonic clock pauses.
+	last := time.Now().Unix()
 	for {
 		select {
+		case <-c.closeCh:
+			return
+		case <-c.probeNow:
+			// Do not charge an extra miss for a probe that is already in flight.
+			if atomic.LoadInt32(&c.heartbeatMisses) > 0 {
+				continue
+			}
+			ticker.Reset(interval)
+			c.heartbeatActivity.Store(0)
 		case <-ticker.C:
 			c.conntrackMgr.removeExpired()
-			if !c.heartbeatTick(missLimit) {
-				return
+			if time.Now().Unix()-last > 30 {
+				c.heartbeatActivity.Store(0)
 			}
-		case <-c.closeCh:
+		}
+		last = time.Now().Unix()
+		if !c.heartbeatTick(missLimit) {
 			return
 		}
 	}
@@ -640,14 +661,29 @@ func (c *l3TunnelConn) writeFrame(data []byte) error {
 	c.writeMu.Lock()
 	defer c.writeMu.Unlock()
 	logFrame("send", data)
-	n, err := c.tlsConn.Write(data)
-	if err == nil && n != len(data) {
+	// Authentication has its own context deadline. Bound every later frame,
+	// including heartbeats, so a stalled write cannot block the health check.
+	err := writeTunnelFrame(c.tlsConn, data, tunnelIOTimeout)
+	if err != nil {
+		_ = c.closeWithReason("write: " + err.Error())
+		return err
+	}
+	c.heartbeatActivity.Or(heartbeatWrite)
+	return nil
+}
+
+func writeTunnelFrame(conn net.Conn, data []byte, timeout time.Duration) error {
+	if err := conn.SetWriteDeadline(time.Now().Add(timeout)); err != nil {
+		return err
+	}
+	n, err := conn.Write(data)
+	if err != nil {
+		return err
+	}
+	if n != len(data) {
 		return io.ErrShortWrite
 	}
-	if err == nil {
-		c.heartbeatActivity.Or(heartbeatWrite)
-	}
-	return err
+	return conn.SetWriteDeadline(time.Time{})
 }
 
 func (c *l3TunnelConn) writeRaw(label string, data []byte) error {

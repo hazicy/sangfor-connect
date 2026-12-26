@@ -3,6 +3,7 @@ package resolve
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net"
 	"strings"
 	"sync"
@@ -17,6 +18,7 @@ import (
 )
 
 type Resolver struct {
+	vpn               *vpnDNSPolicy
 	remoteUDPResolver *net.Resolver
 	remoteTCPResolver *net.Resolver
 	secondaryResolver *net.Resolver
@@ -140,12 +142,24 @@ func (r *Resolver) Resolve(ctx context.Context, host string) (resCtx context.Con
 	}
 
 	if r.useRemoteDNS {
+		vpnOnly := r.vpnOnly(host, domainResourceFound)
 		ip, err := r.resolveCoordinated(ctx, host, func(lookupCtx context.Context) (net.IP, error) {
-			return r.resolveRemote(lookupCtx, host)
+			ip, err := r.resolveRemote(lookupCtx, host)
+			if err != nil && vpnOnly && r.vpn.wait != nil {
+				retryCtx, cancel := context.WithTimeout(lookupCtx, 8*time.Second)
+				defer cancel()
+				if r.vpn.wait(retryCtx) {
+					return r.resolveRemote(retryCtx, host)
+				}
+			}
+			return ip, err
 		})
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx, nil, ctx.Err()
+			}
+			if vpnOnly {
+				return ctx, nil, fmt.Errorf("%w for %s: %w", ErrVPNDNS, host, err)
 			}
 			log.Printf("Resolve IPv4 addr failed using remote DNS: %s, using secondary DNS instead", host)
 			return r.ResolveWithSecondaryDNS(ctx, host)
@@ -318,6 +332,7 @@ func (r *Resolver) cacheFirstIP(host string, ips []net.IP, err error) (net.IP, e
 	if len(ips) == 0 {
 		return nil, errors.New("DNS lookup returned no addresses")
 	}
+	r.vpn.remember(host, ips[0])
 	r.setDNSCache(host, ips[0])
 	return ips[0], nil
 }

@@ -45,6 +45,12 @@ sconnect stop       # Stop proxy and log out (unless --keep-session)
 sconnect logout     # Log out saved session (auto-detects protocol)
 ```
 
+### aTrust recovery
+
+`sconnect status` reports the proxy process and each L3 tunnel separately. Interface or address changes trigger a health check and wake pending retries. Established L3 tunnels use a 30-second deadline per frame for reads and writes. Two consecutive connection failures request an early node check. All groups share one check, with a 60-second cooldown for early checks. Set `update_best_nodes_interval` to 0 to disable both periodic and failure-triggered checks.
+
+With remote DNS enabled, gateway domain rules and names previously resolved to private VPN resource addresses skip secondary DNS and direct dialing on lookup failure. Learned names stay in memory for 24 hours without extending the DNS record TTL. If the DNS tunnel is reconnecting, the wait and one retry share an eight-second budget.
+
 ### 3. Help
 
 ```bash

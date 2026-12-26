@@ -245,6 +245,12 @@ func Run(conf configs.Config, hooks Hooks) int {
 		dnsResource,
 		useRemoteDNS,
 	)
+	if recovery, ok := vpnClient.(interface {
+		WaitForDNSRecovery(context.Context, net.IP) bool
+	}); ok && useRemoteDNS {
+		server := net.ParseIP(remoteDNSServer)
+		vpnResolver.ProtectVPNDomains(ipSet, func(ctx context.Context) bool { return recovery.WaitForDNSRecovery(ctx, server) })
+	}
 	hook_func.RegisterTerminalFunc("CloseResolver", func(ctx context.Context) error {
 		vpnResolver.Close()
 		return nil

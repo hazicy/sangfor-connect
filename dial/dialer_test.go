@@ -2,6 +2,7 @@ package dial
 
 import (
 	"context"
+	"errors"
 	"net"
 	"testing"
 
@@ -111,4 +112,28 @@ func (s *capturingStack) DialTCP(ctx context.Context, _ *net.TCPAddr) (net.Conn,
 }
 func (s *capturingStack) DialUDP(context.Context, *net.UDPAddr) (net.Conn, error) {
 	return nil, nil
+}
+
+type unavailableDNS struct{ capturingStack }
+
+func (*unavailableDNS) DialUDP(context.Context, *net.UDPAddr) (net.Conn, error) {
+	return nil, net.ErrClosed
+}
+func (*unavailableDNS) DialTCP(context.Context, *net.TCPAddr) (net.Conn, error) {
+	return nil, net.ErrClosed
+}
+
+func TestVPNDNSFailureCannotDialDirect(t *testing.T) {
+	stack := &unavailableDNS{}
+	r := resolve.NewResolver(stack, "10.0.0.1", "", 60, client.DomainResources{"git.internal.test": {{AppID: "vpn"}}}, nil, true)
+	defer r.Close()
+	r.ProtectVPNDomains(nil, nil)
+	d := NewDialer(stack, r, nil, false, "")
+	d.SetDirectDialer(func(context.Context, string, string) (net.Conn, error) {
+		t.Fatal("unexpected direct dial")
+		return nil, nil
+	})
+	if _, err := d.Dial(context.Background(), "tcp", "git.internal.test:443"); !errors.Is(err, resolve.ErrVPNDNS) {
+		t.Fatalf("error = %v", err)
+	}
 }

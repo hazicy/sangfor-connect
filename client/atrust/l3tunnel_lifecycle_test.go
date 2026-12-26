@@ -1108,7 +1108,7 @@ func TestBestNodeChangeEvictsStaleTunnelConnection(t *testing.T) {
 	}
 	tunnel := &L3Tunnel{conns: map[string]*l3TunnelConn{"group": conn}}
 
-	tunnel.evictStaleConns(map[string]string{"group": "new.example:443"}, "group")
+	tunnel.nodesChanged(nil, map[string]string{"group": "new.example:443"}, "group")
 
 	tunnel.connsMu.Lock()
 	_, exists := tunnel.conns["group"]
@@ -1133,7 +1133,7 @@ func TestUnchangedBestNodeKeepsTunnelConnection(t *testing.T) {
 	}
 	tunnel := &L3Tunnel{conns: map[string]*l3TunnelConn{"group": conn}}
 
-	tunnel.evictStaleConns(map[string]string{"group": "best.example:443"}, "group")
+	tunnel.nodesChanged(nil, map[string]string{"group": "best.example:443"}, "group")
 
 	tunnel.connsMu.Lock()
 	got := tunnel.conns["group"]
