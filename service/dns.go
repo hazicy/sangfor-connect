@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"net"
 
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/resolve"
 	"github.com/miekg/dns"
@@ -108,7 +108,7 @@ func StartDNS(addr string, d DNSServer, fail func(error)) error {
 		_ = pc.Close()
 		return err
 	case <-ready:
-		hook_func.RegisterTerminalFunc("CloseDNSListener", func(context.Context) error { return server.Shutdown() })
+		hook.RegisterTerminalFunc("CloseDNSListener", func(context.Context) error { return server.Shutdown() })
 		log.Printf("DNS server listening on %s", pc.LocalAddr())
 		return nil
 	}

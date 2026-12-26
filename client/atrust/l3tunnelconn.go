@@ -13,7 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/internal/zctcpip"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
 	"github.com/hazicy/sangfor-connect/log"
 )
 
@@ -215,7 +215,7 @@ func (c *l3TunnelConn) readLoop() {
 }
 
 func (c *l3TunnelConn) refreshIncomingConntrack(packet []byte) {
-	ipPacket := zctcpip.IPv4Packet(packet)
+	ipPacket := tcpip.IPv4Packet(packet)
 	if !ipPacket.Valid() {
 		return
 	}

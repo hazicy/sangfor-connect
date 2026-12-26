@@ -16,7 +16,7 @@ import (
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/internal/hardid"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 	"go4.org/netipx"
 )
@@ -387,7 +387,7 @@ func (c *Client) Setup() error {
 	// /por/update_session.csp; we mirror that. Guarded by sync.Once so the
 	// repeated Setup calls don't double-start it.
 	c.keepAliveStarted.Do(func() {
-		hook_func.RegisterTerminalFunc("CloseSessionKeepAlive", func(ctx context.Context) error {
+		hook.RegisterTerminalFunc("CloseSessionKeepAlive", func(ctx context.Context) error {
 			c.Close()
 			return nil
 		})

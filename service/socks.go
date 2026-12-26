@@ -7,7 +7,7 @@ import (
 	"net"
 
 	"github.com/hazicy/sangfor-connect/dial"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/resolve"
 	"github.com/things-go/go-socks5"
@@ -36,7 +36,7 @@ func NewSocks5Server(listener net.Listener, dialer *dial.Dialer, resolver *resol
 
 	log.Printf("SOCKS5 server listening on %s", listener.Addr())
 
-	hook_func.RegisterTerminalFunc("CloseSocks5Listener", func(ctx context.Context) error {
+	hook.RegisterTerminalFunc("CloseSocks5Listener", func(ctx context.Context) error {
 		log.Println("Closing SOCKS5 listener...")
 		if err := listener.Close(); err != nil {
 			return fmt.Errorf("close SOCKS5 listener failed: %w", err)

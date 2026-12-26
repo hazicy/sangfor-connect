@@ -9,21 +9,21 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
-	"github.com/hazicy/sangfor-connect/internal/zctcpip"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
 	"github.com/hazicy/sangfor-connect/log"
 )
 
-func (t *L3Tunnel) processIPV4(packet zctcpip.IPv4Packet) error {
+func (t *L3Tunnel) processIPV4(packet tcpip.IPv4Packet) error {
 	protocol := ""
 	port := -1
 	switch packet.Protocol() {
-	case zctcpip.TCP:
+	case tcpip.TCP:
 		protocol = "tcp"
-		port = int(zctcpip.TCPPacket(packet.Payload()).DestinationPort())
-	case zctcpip.UDP:
+		port = int(tcpip.TCPPacket(packet.Payload()).DestinationPort())
+	case tcpip.UDP:
 		protocol = "udp"
-		port = int(zctcpip.UDPPacket(packet.Payload()).DestinationPort())
-	case zctcpip.ICMP:
+		port = int(tcpip.UDPPacket(packet.Payload()).DestinationPort())
+	case tcpip.ICMP:
 		protocol = "icmp"
 	default:
 		return fmt.Errorf("protocol %d: %w", packet.Protocol(), client.ErrResourceNotFound)
@@ -46,7 +46,7 @@ func matchL3IPResource(index *ipresource.Index, destination net.IP, protocol str
 	})
 }
 
-func (t *L3Tunnel) writePacket(packet zctcpip.IPv4Packet, appID, nodeGroupID string) error {
+func (t *L3Tunnel) writePacket(packet tcpip.IPv4Packet, appID, nodeGroupID string) error {
 	meta, err := buildPacketMeta(packet)
 	if err != nil {
 		return err
@@ -110,8 +110,8 @@ func isAuthTimeoutErr(err error) bool {
 	return errors.Is(err, errL3TunnelAuthTimeout)
 }
 
-func buildPacketMeta(packet zctcpip.IPv4Packet) (packetMeta, error) {
-	if packet.Protocol() == zctcpip.ICMP {
+func buildPacketMeta(packet tcpip.IPv4Packet) (packetMeta, error) {
+	if packet.Protocol() == tcpip.ICMP {
 		return packetMeta{
 			atype:   4,
 			proto:   int(packet.Protocol()),
@@ -124,12 +124,12 @@ func buildPacketMeta(packet zctcpip.IPv4Packet) (packetMeta, error) {
 
 	var srcPort, dstPort uint16
 	switch packet.Protocol() {
-	case zctcpip.TCP:
-		tcpPacket := zctcpip.TCPPacket(packet.Payload())
+	case tcpip.TCP:
+		tcpPacket := tcpip.TCPPacket(packet.Payload())
 		srcPort = tcpPacket.SourcePort()
 		dstPort = tcpPacket.DestinationPort()
-	case zctcpip.UDP:
-		udpPacket := zctcpip.UDPPacket(packet.Payload())
+	case tcpip.UDP:
+		udpPacket := tcpip.UDPPacket(packet.Payload())
 		srcPort = udpPacket.SourcePort()
 		dstPort = udpPacket.DestinationPort()
 	default:
@@ -157,43 +157,43 @@ func logPacket(direction string, packet []byte) {
 
 	version := packet[0] >> 4
 	switch version {
-	case zctcpip.IPv4Version:
-		ipHeader := zctcpip.IPv4Packet(packet)
+	case tcpip.IPv4Version:
+		ipHeader := tcpip.IPv4Packet(packet)
 		if !ipHeader.Valid() {
 			log.DebugPrintf("l3-tunnel %s ipv4 invalid len=%d", direction, len(packet))
 			log.DebugDumpHex(packet)
 			return
 		}
 		switch ipHeader.Protocol() {
-		case zctcpip.TCP:
+		case tcpip.TCP:
 			payload := ipHeader.Payload()
-			if len(payload) < zctcpip.TCPHeaderSize {
+			if len(payload) < tcpip.TCPHeaderSize {
 				log.DebugPrintf("l3-tunnel %s tcp %s -> %s len=%d invalid", direction, ipHeader.SourceIP(), ipHeader.DestinationIP(), len(packet))
 				log.DebugDumpHex(packet)
 				return
 			}
-			tcpHeader := zctcpip.TCPPacket(payload)
+			tcpHeader := tcpip.TCPPacket(payload)
 			if !tcpHeader.Valid() {
 				log.DebugPrintf("l3-tunnel %s tcp %s -> %s len=%d invalid", direction, ipHeader.SourceIP(), ipHeader.DestinationIP(), len(packet))
 				log.DebugDumpHex(packet)
 				return
 			}
 			log.DebugPrintf("l3-tunnel %s tcp %s:%d -> %s:%d len=%d", direction, ipHeader.SourceIP(), tcpHeader.SourcePort(), ipHeader.DestinationIP(), tcpHeader.DestinationPort(), len(packet))
-		case zctcpip.UDP:
+		case tcpip.UDP:
 			payload := ipHeader.Payload()
-			if len(payload) < zctcpip.UDPHeaderSize {
+			if len(payload) < tcpip.UDPHeaderSize {
 				log.DebugPrintf("l3-tunnel %s udp %s -> %s len=%d invalid", direction, ipHeader.SourceIP(), ipHeader.DestinationIP(), len(packet))
 				log.DebugDumpHex(packet)
 				return
 			}
-			udpHeader := zctcpip.UDPPacket(payload)
+			udpHeader := tcpip.UDPPacket(payload)
 			if !udpHeader.Valid() {
 				log.DebugPrintf("l3-tunnel %s udp %s -> %s len=%d invalid", direction, ipHeader.SourceIP(), ipHeader.DestinationIP(), len(packet))
 				log.DebugDumpHex(packet)
 				return
 			}
 			log.DebugPrintf("l3-tunnel %s udp %s:%d -> %s:%d len=%d", direction, ipHeader.SourceIP(), udpHeader.SourcePort(), ipHeader.DestinationIP(), udpHeader.DestinationPort(), len(packet))
-		case zctcpip.ICMP:
+		case tcpip.ICMP:
 			log.DebugPrintf("l3-tunnel %s icmp %s -> %s len=%d", direction, ipHeader.SourceIP(), ipHeader.DestinationIP(), len(packet))
 		default:
 			log.DebugPrintf("l3-tunnel %s proto %d %s -> %s len=%d", direction, ipHeader.Protocol(), ipHeader.SourceIP(), ipHeader.DestinationIP(), len(packet))

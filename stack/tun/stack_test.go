@@ -11,8 +11,8 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/client/atrust"
-	"github.com/hazicy/sangfor-connect/internal/zctcpip"
-	"gvisor.dev/gvisor/pkg/tcpip"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
+	gvisortcpip "gvisor.dev/gvisor/pkg/tcpip"
 	"gvisor.dev/gvisor/pkg/tcpip/stack"
 )
 
@@ -94,11 +94,11 @@ func BenchmarkStaticResourceMatch(b *testing.B) {
 	}
 }
 
-func (d *recordingNetworkDispatcher) DeliverNetworkPacket(_ tcpip.NetworkProtocolNumber, packet *stack.PacketBuffer) {
+func (d *recordingNetworkDispatcher) DeliverNetworkPacket(_ gvisortcpip.NetworkProtocolNumber, packet *stack.PacketBuffer) {
 	d.packet = packet
 }
 
-func (*recordingNetworkDispatcher) DeliverLinkPacket(tcpip.NetworkProtocolNumber, *stack.PacketBuffer) {
+func (*recordingNetworkDispatcher) DeliverLinkPacket(gvisortcpip.NetworkProtocolNumber, *stack.PacketBuffer) {
 }
 
 func TestProcessIPV4TCPReleasesPacketBuffer(t *testing.T) {
@@ -108,14 +108,14 @@ func TestProcessIPV4TCPReleasesPacketBuffer(t *testing.T) {
 		tcpListenerEndpoint: &TCPListenerEndpoint{dispatcher: dispatcher},
 	}
 
-	packet := make(zctcpip.IPv4Packet, zctcpip.IPv4HeaderSize+zctcpip.TCPHeaderSize)
-	packet[0] = zctcpip.IPv4Version << 4
-	packet.SetHeaderLen(zctcpip.IPv4HeaderSize)
+	packet := make(tcpip.IPv4Packet, tcpip.IPv4HeaderSize+tcpip.TCPHeaderSize)
+	packet[0] = tcpip.IPv4Version << 4
+	packet.SetHeaderLen(tcpip.IPv4HeaderSize)
 	packet.SetTotalLength(uint16(len(packet)))
-	packet.SetProtocol(zctcpip.TCP)
+	packet.SetProtocol(tcpip.TCP)
 	packet.SetSourceIP(net.IPv4(192, 0, 2, 1))
 	packet.SetDestinationIP(net.IPv4(198, 51, 100, 1))
-	tcpPacket := zctcpip.TCPPacket(packet.Payload())
+	tcpPacket := tcpip.TCPPacket(packet.Payload())
 	tcpPacket.SetSourcePort(12345)
 	tcpPacket.SetDestinationPort(443)
 
@@ -139,14 +139,14 @@ func TestProcessIPV4TCPPreferringL3BypassesTCPListener(t *testing.T) {
 		l3Conn:              l3Conn,
 	}
 
-	packet := make(zctcpip.IPv4Packet, zctcpip.IPv4HeaderSize+zctcpip.TCPHeaderSize)
-	packet[0] = zctcpip.IPv4Version << 4
-	packet.SetHeaderLen(zctcpip.IPv4HeaderSize)
+	packet := make(tcpip.IPv4Packet, tcpip.IPv4HeaderSize+tcpip.TCPHeaderSize)
+	packet[0] = tcpip.IPv4Version << 4
+	packet.SetHeaderLen(tcpip.IPv4HeaderSize)
 	packet.SetTotalLength(uint16(len(packet)))
-	packet.SetProtocol(zctcpip.TCP)
+	packet.SetProtocol(tcpip.TCP)
 	packet.SetSourceIP(net.IPv4(192, 0, 2, 1))
 	packet.SetDestinationIP(net.IPv4(198, 51, 100, 1))
-	tcpPacket := zctcpip.TCPPacket(packet.Payload())
+	tcpPacket := tcpip.TCPPacket(packet.Payload())
 	tcpPacket.SetSourcePort(12345)
 	tcpPacket.SetDestinationPort(443)
 

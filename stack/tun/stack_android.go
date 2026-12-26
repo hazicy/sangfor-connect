@@ -11,7 +11,7 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/ippool"
-	"github.com/hazicy/sangfor-connect/internal/zcdns"
+	"github.com/hazicy/sangfor-connect/internal/localdns"
 	"github.com/hazicy/sangfor-connect/log"
 	"golang.org/x/net/ipv4"
 )
@@ -114,7 +114,7 @@ func (s *Stack) AddRoute(target string) error {
 	return nil
 }
 
-func (s *Stack) SetupResolve(zcdns.LocalServer) {}
+func (s *Stack) SetupResolve(localdns.LocalServer) {}
 
 func (s *Stack) SetupIPPool(*ippool.IPPool[[]client.DomainResource]) {}
 

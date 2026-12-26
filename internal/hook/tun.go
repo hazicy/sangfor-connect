@@ -1,5 +1,5 @@
 //go:build !darwin && !linux
 
-package hook_func
+package hook
 
 func CheckTUN() error { return nil }

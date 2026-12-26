@@ -1,5 +1,5 @@
 //go:build !darwin
 
-package hook_func
+package hook
 
 func ConfigureDNS() error { return nil }

@@ -10,7 +10,7 @@ import (
 
 	clientpkg "github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/client/easyconnect"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 
 	"github.com/hazicy/sangfor-connect/log"
 	"gvisor.dev/gvisor/pkg/buffer"
@@ -140,7 +140,7 @@ func NewStack(client clientpkg.Client) (*Stack, error) {
 		HandleLocal:        true,
 	})
 
-	hook_func.RegisterTerminalFunc("CloseGVisor", func(context.Context) error { s.gvisorStack.Close(); return nil })
+	hook.RegisterTerminalFunc("CloseGVisor", func(context.Context) error { s.gvisorStack.Close(); return nil })
 	s.endpoint = &Endpoint{
 		client: client,
 	}
@@ -212,7 +212,7 @@ func (s *Stack) Start(fail func(error)) error {
 		return err
 	}
 	s.endpoint.link.Store(&link{conn, fail})
-	hook_func.RegisterTerminalFunc("CloseL3", func(context.Context) error {
+	hook.RegisterTerminalFunc("CloseL3", func(context.Context) error {
 		s.endpoint.link.Store(nil)
 		return conn.Close()
 	})
@@ -225,7 +225,7 @@ func (s *Stack) receive(conn io.Reader, fail func(error)) {
 	for {
 		n, err := conn.Read(buf)
 		if err != nil {
-			if !hook_func.IsTerminal() {
+			if !hook.IsTerminal() {
 				fail(err)
 			}
 			return

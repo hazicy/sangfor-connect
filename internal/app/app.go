@@ -10,7 +10,7 @@ import (
 	"github.com/containers/winquit/pkg/winquit"
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/configs"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/internal/keylog"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/underlay"
@@ -34,7 +34,7 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 		log.EnableDebug()
 	}
 	if conf.TUNMode {
-		if err := hook_func.CheckTUN(); err != nil {
+		if err := hook.CheckTUN(); err != nil {
 			log.Errorf("TUN setup failed: %v", err)
 			return 1
 		}
@@ -105,7 +105,7 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 	})
 	defer func() {
 		cancelShutdown()
-		errs := hook_func.ExecTerminalFunc(context.Background())
+		errs := hook.ExecTerminalFunc(context.Background())
 		ok := handle.Finish(conf)
 		result := handle.StopResult(conf, ok)
 		if len(errs) > 0 {
@@ -118,11 +118,11 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 			code = 1
 		}
 	}()
-	hook_func.RegisterTerminalFunc("CloseUnderlayDialer", func(ctx context.Context) error {
+	hook.RegisterTerminalFunc("CloseUnderlayDialer", func(ctx context.Context) error {
 		return underlayDialer.Close()
 	})
 	if tlsKeyLogWriter != nil {
-		hook_func.RegisterTerminalFunc("CloseTLSKeyLog", func(ctx context.Context) error {
+		hook.RegisterTerminalFunc("CloseTLSKeyLog", func(ctx context.Context) error {
 			return tlsKeyLogWriter.Close()
 		})
 	}
@@ -132,7 +132,7 @@ func Run(conf configs.Config, hooks Hooks) (code int) {
 		return 1
 	}
 	log.Info("VPN client started")
-	hook_func.RegisterTerminalFunc("CloseVPNClient", func(context.Context) error { vpnClient.Close(); return nil })
+	hook.RegisterTerminalFunc("CloseVPNClient", func(context.Context) error { vpnClient.Close(); return nil })
 	if err := startNetwork(shutdown, conf, provider, vpnClient, underlayDialer.DialContext, fail); err != nil {
 		log.Errorf("Startup failed: %v", err)
 		return 1

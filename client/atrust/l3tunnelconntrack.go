@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/internal/zctcpip"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
 )
 
 const (
@@ -159,15 +159,15 @@ func (m *conntrackMgr) observePacket(key string, packet []byte, incoming bool) b
 	now := m.now()
 	ct.lastSeen = now
 	m.lru.MoveToBack(ct.lruElement)
-	ipPacket := zctcpip.IPv4Packet(packet)
+	ipPacket := tcpip.IPv4Packet(packet)
 	if !ipPacket.Valid() {
 		ct.expiresAt = now.Add(defaultConntrackTTL)
 		return true
 	}
 	ct.authMeta.proto = int(ipPacket.Protocol())
 	switch ipPacket.Protocol() {
-	case zctcpip.TCP:
-		tcpPacket := zctcpip.TCPPacket(ipPacket.Payload())
+	case tcpip.TCP:
+		tcpPacket := tcpip.TCPPacket(ipPacket.Payload())
 		if !tcpPacket.Valid() {
 			ct.expiresAt = now.Add(defaultConntrackTTL)
 			return true
@@ -178,9 +178,9 @@ func (m *conntrackMgr) observePacket(key string, packet []byte, incoming bool) b
 		}
 		ct.observeTCP(tcpPacket, direction)
 		ct.expiresAt = now.Add(ct.tcpTTL)
-	case zctcpip.UDP:
+	case tcpip.UDP:
 		ct.expiresAt = now.Add(udpConntrackTTL)
-	case zctcpip.ICMP:
+	case tcpip.ICMP:
 		ct.expiresAt = now.Add(icmpConntrackTTL)
 	default:
 		ct.expiresAt = now.Add(defaultConntrackTTL)
@@ -188,9 +188,9 @@ func (m *conntrackMgr) observePacket(key string, packet []byte, incoming bool) b
 	return true
 }
 
-func (ct *conntrack) observeTCP(packet zctcpip.TCPPacket, direction int) {
+func (ct *conntrack) observeTCP(packet tcpip.TCPPacket, direction int) {
 	flags := packet.Flags()
-	if flags&zctcpip.TCPRst != 0 {
+	if flags&tcpip.TCPRst != 0 {
 		ct.tcpState = tcpStateReset
 		ct.tcpTTL = tcpResetTTL
 		return
@@ -203,7 +203,7 @@ func (ct *conntrack) observeTCP(packet zctcpip.TCPPacket, direction int) {
 
 	switch ct.tcpState {
 	case tcpStateReset:
-		if flags&zctcpip.TCPSyn == 0 {
+		if flags&tcpip.TCPSyn == 0 {
 			return
 		}
 		ct.tcpSeq = sequence
@@ -215,10 +215,10 @@ func (ct *conntrack) observeTCP(packet zctcpip.TCPPacket, direction int) {
 			ct.tcpTTL = tcpOutboundSynTTL
 		}
 	case tcpStateInboundSyn:
-		if direction != 0 || flags&zctcpip.TCPSyn == 0 {
+		if direction != 0 || flags&tcpip.TCPSyn == 0 {
 			return
 		}
-		if flags&zctcpip.TCPAck != 0 && acknowledgment == ct.tcpSeq+1 {
+		if flags&tcpip.TCPAck != 0 && acknowledgment == ct.tcpSeq+1 {
 			ct.tcpState = tcpStateEstablished
 			ct.tcpTTL = tcpEstablishedTTL
 			return
@@ -227,13 +227,13 @@ func (ct *conntrack) observeTCP(packet zctcpip.TCPPacket, direction int) {
 		ct.tcpSeq = sequence
 		ct.tcpTTL = tcpSynAckTTL
 	case tcpStateOutboundSyn:
-		if direction == 1 && flags&(zctcpip.TCPSyn|zctcpip.TCPAck) == zctcpip.TCPSyn|zctcpip.TCPAck && acknowledgment == ct.tcpSeq+1 {
+		if direction == 1 && flags&(tcpip.TCPSyn|tcpip.TCPAck) == tcpip.TCPSyn|tcpip.TCPAck && acknowledgment == ct.tcpSeq+1 {
 			ct.tcpState = tcpStateSynAck
 			ct.tcpSeq = sequence
 			ct.tcpTTL = tcpSynAckTTL
 		}
 	case tcpStateSynAck:
-		if direction == 0 && flags&zctcpip.TCPAck != 0 && acknowledgment == ct.tcpSeq+1 {
+		if direction == 0 && flags&tcpip.TCPAck != 0 && acknowledgment == ct.tcpSeq+1 {
 			ct.tcpState = tcpStateEstablished
 			ct.tcpTTL = tcpEstablishedTTL
 			return
@@ -242,12 +242,12 @@ func (ct *conntrack) observeTCP(packet zctcpip.TCPPacket, direction int) {
 	case tcpStateEstablished:
 		ct.observeTCPFin(flags, direction)
 	case tcpStateInboundFin:
-		if direction == 0 && flags&zctcpip.TCPFin != 0 {
+		if direction == 0 && flags&tcpip.TCPFin != 0 {
 			ct.tcpState = tcpStateInboundFirstClosed
 			ct.tcpTTL = tcpInboundFirstClosedTTL
 		}
 	case tcpStateOutboundFin:
-		if direction == 1 && flags&zctcpip.TCPFin != 0 {
+		if direction == 1 && flags&tcpip.TCPFin != 0 {
 			ct.tcpState = tcpStateOutboundFirstClosed
 			ct.tcpTTL = tcpOutboundFirstClosedTTL
 		}
@@ -255,7 +255,7 @@ func (ct *conntrack) observeTCP(packet zctcpip.TCPPacket, direction int) {
 }
 
 func (ct *conntrack) observeTCPFin(flags uint16, direction int) {
-	if flags&zctcpip.TCPFin == 0 {
+	if flags&tcpip.TCPFin == 0 {
 		return
 	}
 	if direction == 1 {

@@ -9,7 +9,7 @@ import (
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/configs"
 	"github.com/hazicy/sangfor-connect/dial"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/resolve"
 	"github.com/hazicy/sangfor-connect/service"
@@ -67,7 +67,7 @@ func startNetwork(shutdown context.Context, conf configs.Config, provider Provid
 		server := net.ParseIP(remoteDNSServer)
 		vpnResolver.ProtectVPNDomains(ipSet, func(ctx context.Context) bool { return recovery.WaitForDNSRecovery(ctx, server) })
 	}
-	hook_func.RegisterTerminalFunc("CloseResolver", func(ctx context.Context) error {
+	hook.RegisterTerminalFunc("CloseResolver", func(ctx context.Context) error {
 		vpnResolver.Close()
 		return nil
 	})
@@ -120,7 +120,7 @@ func startNetwork(shutdown context.Context, conf configs.Config, provider Provid
 		return err
 	}
 	if hijack && shutdown.Err() == nil {
-		if err := hook_func.ConfigureDNS(); err != nil {
+		if err := hook.ConfigureDNS(); err != nil {
 			return err
 		}
 	}

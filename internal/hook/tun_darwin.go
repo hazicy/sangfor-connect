@@ -1,4 +1,4 @@
-package hook_func
+package hook
 
 import (
 	"context"

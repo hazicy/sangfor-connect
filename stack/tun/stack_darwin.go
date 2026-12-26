@@ -11,7 +11,7 @@ import (
 	"syscall"
 
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 	tun "github.com/mythologyli/sing-tun"
 	"go4.org/netipx"
@@ -101,7 +101,7 @@ func NewStack(vpnClient client.Client, dnsHijack, fakeIP bool, ipResources []cli
 	if err != nil {
 		return nil, err
 	}
-	hook_func.RegisterTerminalFunc("Close Tun Device", func(ctx context.Context) error {
+	hook.RegisterTerminalFunc("Close Tun Device", func(ctx context.Context) error {
 		return ifce.Close()
 	})
 	s.endpoint.ifce = ifce

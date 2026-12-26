@@ -12,7 +12,7 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/dial"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 )
 
@@ -236,7 +236,7 @@ func NewHTTPProxyServer(listener net.Listener, dialer *dial.Dialer) func() {
 
 	server := newHTTPServer(listener.Addr().String(), proxy)
 
-	hook_func.RegisterTerminalFunc("CloseHTTPListener", func(ctx context.Context) error {
+	hook.RegisterTerminalFunc("CloseHTTPListener", func(ctx context.Context) error {
 		log.Println("Closing HTTP listener...")
 		ctx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		defer cancel()

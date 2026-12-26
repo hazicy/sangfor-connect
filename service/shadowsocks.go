@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/hazicy/sangfor-connect/dial"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/shadowsocks/go-shadowsocks2/core"
 	"github.com/shadowsocks/go-shadowsocks2/socks"
@@ -59,7 +59,7 @@ func StartShadowsocks(dialer *dial.Dialer, url string) error {
 		return errors.Join(err, tcpListener.Close())
 	}
 	log.Printf("Shadowsocks server listening on %s", tcpListener.Addr())
-	hook_func.RegisterTerminalFunc("CloseShadowsocksListener", func(context.Context) error { return errors.Join(tcpListener.Close(), udpPacketConn.Close()) })
+	hook.RegisterTerminalFunc("CloseShadowsocksListener", func(context.Context) error { return errors.Join(tcpListener.Close(), udpPacketConn.Close()) })
 	go tcpRemote(tcpListener, ciph.StreamConn, dialer)
 	go udpRemote(udpPacketConn, ciph.PacketConn, dialer)
 	return nil

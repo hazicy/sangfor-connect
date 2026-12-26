@@ -8,7 +8,7 @@ import (
 	"net"
 
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 )
 
@@ -44,7 +44,7 @@ func StartTCPForwarding(dialContext client.DialContextFunc, bindAddress string, 
 
 	log.Printf("TCP port forwarding: %s -> %s", bindAddress, remoteAddress)
 
-	hook_func.RegisterTerminalFunc("CloseTCPForwardingPort", func(ctx context.Context) error {
+	hook.RegisterTerminalFunc("CloseTCPForwardingPort", func(ctx context.Context) error {
 		log.Println("Closing TCP forwarding port...")
 		if err := ln.Close(); err != nil {
 			return fmt.Errorf("close TCP forwarding listener failed: %w", err)

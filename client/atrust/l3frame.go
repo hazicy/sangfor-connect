@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/internal/zctcpip"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
 	"github.com/hazicy/sangfor-connect/log"
 )
 
@@ -202,7 +202,7 @@ func splitIncomingIPPackets(stream []byte) ([][]byte, []byte, error) {
 	for len(stream) > 0 {
 		var packetLen int
 		switch stream[0] >> 4 {
-		case zctcpip.IPv4Version:
+		case tcpip.IPv4Version:
 			if len(stream) < 4 {
 				return packets, stream, nil
 			}

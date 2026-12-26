@@ -25,4 +25,6 @@ go.work
 config.toml
 client_data.json
 build_assets/
+bin/
+dist/
 /sconnect

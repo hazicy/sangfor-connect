@@ -9,7 +9,7 @@ import (
 	"net"
 
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/resolve"
 	"gvisor.dev/gvisor/pkg/tcpip"
@@ -88,7 +88,7 @@ func (ep *TCPListenerEndpoint) WritePackets(list stack.PacketBufferList) (int, t
 		if ep.tunEndpoint != nil {
 			err := ep.tunEndpoint.Write(buf)
 			if err != nil {
-				if hook_func.IsTerminal() {
+				if hook.IsTerminal() {
 					return 0, &tcpip.ErrAborted{}
 				}
 

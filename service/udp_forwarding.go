@@ -12,7 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/stack"
 )
@@ -456,7 +456,7 @@ func StartUDPForwarding(vpnStack stack.Stack, bindAddress string, remoteAddress 
 		return err
 	}
 
-	hook_func.RegisterTerminalFunc("CloseUDPForwardingPort", func(ctx context.Context) error {
+	hook.RegisterTerminalFunc("CloseUDPForwardingPort", func(ctx context.Context) error {
 		log.Println("Closing UDP forwarding port...")
 		if err := udpForward.Close(); err != nil && !errors.Is(err, net.ErrClosed) {
 			return fmt.Errorf("close UDP forwarding listener failed: %w", err)

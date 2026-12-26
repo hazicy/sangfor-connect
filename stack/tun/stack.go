@@ -12,11 +12,11 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/client/easyconnect"
-	"github.com/hazicy/sangfor-connect/internal/hook_func"
+	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/internal/ippool"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
-	"github.com/hazicy/sangfor-connect/internal/zcdns"
-	"github.com/hazicy/sangfor-connect/internal/zctcpip"
+	"github.com/hazicy/sangfor-connect/internal/localdns"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
 	"github.com/hazicy/sangfor-connect/log"
 	"github.com/hazicy/sangfor-connect/resolve"
 	"github.com/miekg/dns"
@@ -34,7 +34,7 @@ type Stack struct {
 	tcpListenerEndpoint *TCPListenerEndpoint
 	tcpListenerStack    *gvisorstack.Stack
 	l3Conn              io.ReadWriteCloser
-	resolve             zcdns.LocalServer
+	resolve             localdns.LocalServer
 	ipResources         []client.IPResource
 	resourceIndexOnce   sync.Once
 	resourceIndex       *ipresource.Index
@@ -43,7 +43,7 @@ type Stack struct {
 	fakeIP              bool
 }
 
-func (s *Stack) SetupResolve(r zcdns.LocalServer) {
+func (s *Stack) SetupResolve(r localdns.LocalServer) {
 	s.resolve = r
 }
 
@@ -57,7 +57,7 @@ func (s *Stack) Start(fail func(error)) error {
 		if err != nil {
 			return err
 		}
-		hook_func.RegisterTerminalFunc("CloseTUNTCP", func(context.Context) error { s.tcpListenerStack.Close(); return nil })
+		hook.RegisterTerminalFunc("CloseTUNTCP", func(context.Context) error { s.tcpListenerStack.Close(); return nil })
 		s.StartTCPListener()
 	}
 
@@ -66,7 +66,7 @@ func (s *Stack) Start(fail func(error)) error {
 	if connErr != nil {
 		return connErr
 	}
-	hook_func.RegisterTerminalFunc("CloseL3", func(context.Context) error { return s.l3Conn.Close() })
+	hook.RegisterTerminalFunc("CloseL3", func(context.Context) error { return s.l3Conn.Close() })
 
 	// Read from VPN server and send to TUN stack
 	go func() {
@@ -74,7 +74,7 @@ func (s *Stack) Start(fail func(error)) error {
 		for {
 			n, err := s.l3Conn.Read(buf)
 			if err != nil {
-				if hook_func.IsTerminal() {
+				if hook.IsTerminal() {
 					return
 				}
 				fail(err)
@@ -85,7 +85,7 @@ func (s *Stack) Start(fail func(error)) error {
 
 			err = s.endpoint.Write(buf[:n])
 			if err != nil {
-				if hook_func.IsTerminal() {
+				if hook.IsTerminal() {
 					return
 				} else {
 					log.Printf("Error occurred while writing to TUN stack: %v", err)
@@ -105,7 +105,7 @@ func (s *Stack) readTUN(fail func(error)) {
 	for {
 		n, err := s.endpoint.Read(buf)
 		if err != nil {
-			if hook_func.IsTerminal() {
+			if hook.IsTerminal() {
 				return
 			} else {
 				log.Printf("Error occurred while reading from TUN stack: %v", err)
@@ -114,14 +114,14 @@ func (s *Stack) readTUN(fail func(error)) {
 			}
 		}
 
-		if n < zctcpip.IPv4PacketMinLength {
+		if n < tcpip.IPv4PacketMinLength {
 			continue
 		}
 
 		// whether this should be a blocking operation?
 		packet := buf[tun.PacketOffset:n]
 		switch ipVersion := packet[0] >> 4; ipVersion {
-		case zctcpip.IPv4Version:
+		case tcpip.IPv4Version:
 			err = s.processIPV4(packet)
 		default:
 			err = fmt.Errorf("unsupport IP version %d", ipVersion)
@@ -138,27 +138,27 @@ func (s *Stack) readTUN(fail func(error)) {
 	}
 }
 
-func (s *Stack) processIPV4(packet zctcpip.IPv4Packet) error {
+func (s *Stack) processIPV4(packet tcpip.IPv4Packet) error {
 	protocol := ""
 	port := -1
 	switch packet.Protocol() {
-	case zctcpip.TCP:
+	case tcpip.TCP:
 		protocol = "tcp"
-		port = int(zctcpip.TCPPacket(packet.Payload()).DestinationPort())
-	case zctcpip.UDP:
-		udpPacket := zctcpip.UDPPacket(packet.Payload())
+		port = int(tcpip.TCPPacket(packet.Payload()).DestinationPort())
+	case tcpip.UDP:
+		udpPacket := tcpip.UDPPacket(packet.Payload())
 		if s.shouldHijackUDPDns(packet, udpPacket) {
-			newPacket := make(zctcpip.IPv4Packet, len(packet))
+			newPacket := make(tcpip.IPv4Packet, len(packet))
 			copy(newPacket, packet)
-			newUdpPacket := zctcpip.UDPPacket(newPacket.Payload())
+			newUdpPacket := tcpip.UDPPacket(newPacket.Payload())
 			// need to be non-blocking
 			go s.doHijackUDPDns(newPacket, newUdpPacket)
 			return nil
 		}
 
 		protocol = "udp"
-		port = int(zctcpip.UDPPacket(packet.Payload()).DestinationPort())
-	case zctcpip.ICMP:
+		port = int(tcpip.UDPPacket(packet.Payload()).DestinationPort())
+	case tcpip.ICMP:
 		protocol = "icmp"
 	default:
 		return fmt.Errorf("protocol %d not supported, skip", packet.Protocol())
@@ -227,7 +227,7 @@ func (s *Stack) matchStaticResource(destination net.IP, protocol string, port in
 	return s.resourceIndex.Match(destination, protocol, port)
 }
 
-func (s *Stack) processIPV4TCP(packet zctcpip.IPv4Packet, tcpPacket zctcpip.TCPPacket, useTCPTunnel bool) error {
+func (s *Stack) processIPV4TCP(packet tcpip.IPv4Packet, tcpPacket tcpip.TCPPacket, useTCPTunnel bool) error {
 	log.DebugPrintf("receive tcp %s:%d -> %s:%d", packet.SourceIP(), tcpPacket.SourcePort(), packet.DestinationIP(), tcpPacket.DestinationPort())
 
 	if !packet.DestinationIP().IsGlobalUnicast() {
@@ -246,7 +246,7 @@ func (s *Stack) processIPV4TCP(packet zctcpip.IPv4Packet, tcpPacket zctcpip.TCPP
 	return s.writePacket(packet)
 }
 
-func (s *Stack) processIPV4UDP(packet zctcpip.IPv4Packet, udpPacket zctcpip.UDPPacket) error {
+func (s *Stack) processIPV4UDP(packet tcpip.IPv4Packet, udpPacket tcpip.UDPPacket) error {
 	log.DebugPrintf("receive udp %s:%d -> %s:%d", packet.SourceIP(), udpPacket.SourcePort(), packet.DestinationIP(), udpPacket.DestinationPort())
 
 	if !packet.DestinationIP().IsGlobalUnicast() {
@@ -256,7 +256,7 @@ func (s *Stack) processIPV4UDP(packet zctcpip.IPv4Packet, udpPacket zctcpip.UDPP
 	return s.writePacket(packet)
 }
 
-func (s *Stack) processIPV4ICMP(packet zctcpip.IPv4Packet, icmpHeader zctcpip.ICMPPacket) error {
+func (s *Stack) processIPV4ICMP(packet tcpip.IPv4Packet, icmpHeader tcpip.ICMPPacket) error {
 	log.DebugPrintf("receive icmp %s -> %s", packet.SourceIP(), packet.DestinationIP())
 	if icmpHeader.Code() != 0 {
 		return nil
@@ -266,14 +266,14 @@ func (s *Stack) processIPV4ICMP(packet zctcpip.IPv4Packet, icmpHeader zctcpip.IC
 }
 
 // only can handle udp dns query!
-func (s *Stack) shouldHijackUDPDns(ipHeader zctcpip.IPv4Packet, udpHeader zctcpip.UDPPacket) bool {
+func (s *Stack) shouldHijackUDPDns(ipHeader tcpip.IPv4Packet, udpHeader tcpip.UDPPacket) bool {
 	if udpHeader.DestinationPort() != 53 {
 		return false
 	}
 	return s.resolve.CheckDnsHijack(ipHeader.DestinationIP())
 }
 
-func (s *Stack) doHijackUDPDns(ipHeader zctcpip.IPv4Packet, udpHeader zctcpip.UDPPacket) {
+func (s *Stack) doHijackUDPDns(ipHeader tcpip.IPv4Packet, udpHeader tcpip.UDPPacket) {
 	log.DebugPrintf("hijack dns %s:%d -> %s:%d", ipHeader.SourceIP(), udpHeader.SourcePort(), ipHeader.DestinationIP(), udpHeader.DestinationPort())
 	msg := dns.Msg{}
 	if err := msg.Unpack(udpHeader.Payload()); err != nil {
@@ -296,18 +296,18 @@ func (s *Stack) doHijackUDPDns(ipHeader zctcpip.IPv4Packet, udpHeader zctcpip.UD
 		return
 	}
 
-	totalLen := int(ipHeader.HeaderLen()) + zctcpip.UDPHeaderSize + len(resByte)
+	totalLen := int(ipHeader.HeaderLen()) + tcpip.UDPHeaderSize + len(resByte)
 
-	newPacket := make(zctcpip.IPv4Packet, totalLen)
+	newPacket := make(tcpip.IPv4Packet, totalLen)
 	copy(newPacket, ipHeader[:ipHeader.HeaderLen()])
 	newPacket.SetTotalLength(uint16(totalLen))
 	newPacket.SetSourceIP(ipHeader.DestinationIP())
 	newPacket.SetDestinationIP(ipHeader.SourceIP())
 
-	newUDPHeader := zctcpip.UDPPacket(newPacket.Payload())
+	newUDPHeader := tcpip.UDPPacket(newPacket.Payload())
 	newUDPHeader.SetSourcePort(udpHeader.DestinationPort())
 	newUDPHeader.SetDestinationPort(udpHeader.SourcePort())
-	newUDPHeader.SetLength(zctcpip.UDPHeaderSize + uint16(len(resByte)))
+	newUDPHeader.SetLength(tcpip.UDPHeaderSize + uint16(len(resByte)))
 	copy(newUDPHeader.Payload(), resByte)
 
 	newUDPHeader.ResetChecksum(newPacket.PseudoSum())

@@ -19,7 +19,7 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
-	"github.com/hazicy/sangfor-connect/internal/zctcpip"
+	"github.com/hazicy/sangfor-connect/internal/tcpip"
 	zlog "github.com/hazicy/sangfor-connect/log"
 )
 
@@ -490,7 +490,7 @@ func testDataWriteRecovery(t *testing.T, failure error) {
 	client := newSessionTestClient()
 	client.BestNodes = map[string]string{"group": "node:443"}
 	manager := newConntrackMgr()
-	packet := zctcpip.IPv4Packet(makeUDPPacket(12345, 53))
+	packet := tcpip.IPv4Packet(makeUDPPacket(12345, 53))
 	meta, err := buildPacketMeta(packet)
 	if err != nil {
 		t.Fatal(err)
@@ -915,7 +915,7 @@ func TestSplitIncomingIPPacketsHandlesMultipleAndPartialPackets(t *testing.T) {
 
 func TestSplitIncomingIPPacketsAcceptsLargePacketAcrossFrames(t *testing.T) {
 	packet := make([]byte, 2000)
-	packet[0] = zctcpip.IPv4Version<<4 | 5
+	packet[0] = tcpip.IPv4Version<<4 | 5
 	binary.BigEndian.PutUint16(packet[2:4], uint16(len(packet)))
 
 	packets, remaining, err := splitIncomingIPPackets(packet[:1000])
@@ -1722,27 +1722,27 @@ func TestTCPConntrackUsesDirectionalStateTimeouts(t *testing.T) {
 	manager.now = func() time.Time { return now }
 	ct := manager.getOrCreate("tcp", "app", "group")
 
-	manager.observePacket(ct.key, makeTCPPacketWithSeq(zctcpip.TCPSyn, 100, 0), false)
+	manager.observePacket(ct.key, makeTCPPacketWithSeq(tcpip.TCPSyn, 100, 0), false)
 	if got := ct.expiresAt.Sub(now); got != tcpOutboundSynTTL {
 		t.Fatalf("SYN timeout = %s, want %s", got, tcpOutboundSynTTL)
 	}
-	manager.observePacket(ct.key, makeTCPPacketWithSeq(zctcpip.TCPSyn|zctcpip.TCPAck, 200, 101), true)
+	manager.observePacket(ct.key, makeTCPPacketWithSeq(tcpip.TCPSyn|tcpip.TCPAck, 200, 101), true)
 	if got := ct.expiresAt.Sub(now); got != tcpSynAckTTL {
 		t.Fatalf("SYN-ACK timeout = %s, want %s", got, tcpSynAckTTL)
 	}
-	manager.observePacket(ct.key, makeTCPPacketWithSeq(zctcpip.TCPAck, 101, 201), false)
+	manager.observePacket(ct.key, makeTCPPacketWithSeq(tcpip.TCPAck, 101, 201), false)
 	if got := ct.expiresAt.Sub(now); got != tcpEstablishedTTL {
 		t.Fatalf("established timeout = %s, want %s", got, tcpEstablishedTTL)
 	}
-	manager.observePacket(ct.key, makeTCPPacket(zctcpip.TCPFin|zctcpip.TCPAck), false)
+	manager.observePacket(ct.key, makeTCPPacket(tcpip.TCPFin|tcpip.TCPAck), false)
 	if got := ct.expiresAt.Sub(now); got != tcpEstablishedTTL {
 		t.Fatalf("first FIN timeout = %s, want %s", got, tcpEstablishedTTL)
 	}
-	manager.observePacket(ct.key, makeTCPPacket(zctcpip.TCPAck), true)
+	manager.observePacket(ct.key, makeTCPPacket(tcpip.TCPAck), true)
 	if got := ct.expiresAt.Sub(now); got != tcpEstablishedTTL {
 		t.Fatalf("FIN ACK timeout = %s, want %s", got, tcpEstablishedTTL)
 	}
-	manager.observePacket(ct.key, makeTCPPacket(zctcpip.TCPFin|zctcpip.TCPAck), true)
+	manager.observePacket(ct.key, makeTCPPacket(tcpip.TCPFin|tcpip.TCPAck), true)
 	if got := ct.expiresAt.Sub(now); got != tcpOutboundFirstClosedTTL {
 		t.Fatalf("closed timeout = %s, want %s", got, tcpOutboundFirstClosedTTL)
 	}
@@ -1753,7 +1753,7 @@ func TestTCPResetUsesCleanupTimeout(t *testing.T) {
 	manager := newConntrackMgr()
 	manager.now = func() time.Time { return now }
 	ct := manager.getOrCreate("tcp", "app", "group")
-	manager.observePacket(ct.key, makeTCPPacket(zctcpip.TCPRst), true)
+	manager.observePacket(ct.key, makeTCPPacket(tcpip.TCPRst), true)
 	if manager.getByKey(ct.key) != ct {
 		t.Fatal("RST removed conntrack before cleanup timeout")
 	}
@@ -1768,16 +1768,16 @@ func TestInboundTCPHandshakeAndCloseTimeouts(t *testing.T) {
 	manager.now = func() time.Time { return now }
 	ct := manager.getOrCreate("tcp", "app", "group")
 
-	manager.observePacket(ct.key, makeTCPPacketWithSeq(zctcpip.TCPSyn, 300, 0), true)
+	manager.observePacket(ct.key, makeTCPPacketWithSeq(tcpip.TCPSyn, 300, 0), true)
 	if got := ct.expiresAt.Sub(now); got != tcpInboundSynTTL {
 		t.Fatalf("inbound SYN timeout = %s, want %s", got, tcpInboundSynTTL)
 	}
-	manager.observePacket(ct.key, makeTCPPacketWithSeq(zctcpip.TCPSyn|zctcpip.TCPAck, 400, 301), false)
+	manager.observePacket(ct.key, makeTCPPacketWithSeq(tcpip.TCPSyn|tcpip.TCPAck, 400, 301), false)
 	if got := ct.expiresAt.Sub(now); got != tcpEstablishedTTL {
 		t.Fatalf("inbound established timeout = %s, want %s", got, tcpEstablishedTTL)
 	}
-	manager.observePacket(ct.key, makeTCPPacket(zctcpip.TCPFin|zctcpip.TCPAck), true)
-	manager.observePacket(ct.key, makeTCPPacket(zctcpip.TCPFin|zctcpip.TCPAck), false)
+	manager.observePacket(ct.key, makeTCPPacket(tcpip.TCPFin|tcpip.TCPAck), true)
+	manager.observePacket(ct.key, makeTCPPacket(tcpip.TCPFin|tcpip.TCPAck), false)
 	if got := ct.expiresAt.Sub(now); got != tcpInboundFirstClosedTTL {
 		t.Fatalf("inbound-first close timeout = %s, want %s", got, tcpInboundFirstClosedTTL)
 	}
@@ -1796,7 +1796,7 @@ func TestIncomingPacketRefreshesReverseConntrack(t *testing.T) {
 	ct := manager.getOrCreate(meta.key, "app", "group")
 	now = now.Add(time.Minute)
 
-	incoming := zctcpip.IPv4Packet(makeUDPPacket(53, 12345))
+	incoming := tcpip.IPv4Packet(makeUDPPacket(53, 12345))
 	incoming.SetSourceIP(meta.dstIP)
 	incoming.SetDestinationIP(meta.srcIP)
 	conn := &l3TunnelConn{conntrackMgr: manager}
@@ -1812,12 +1812,12 @@ func TestIncomingPacketRefreshesReverseConntrack(t *testing.T) {
 
 func TestConntrackKeyIncludesTransportProtocol(t *testing.T) {
 	meta := packetMeta{
-		atype: 4, proto: int(zctcpip.TCP),
+		atype: 4, proto: int(tcpip.TCP),
 		srcIP: net.IPv4(192, 0, 2, 1), dstIP: net.IPv4(198, 51, 100, 1),
 		srcPort: 12345, dstPort: 443,
 	}
 	tcpKey := connTrackKey(meta)
-	meta.proto = int(zctcpip.UDP)
+	meta.proto = int(tcpip.UDP)
 	udpKey := connTrackKey(meta)
 	if tcpKey == udpKey {
 		t.Fatalf("TCP and UDP conntrack keys collided: %q", tcpKey)
@@ -1903,12 +1903,12 @@ func makeTCPPacket(flags uint16) []byte {
 }
 
 func makeTCPPacketWithSeq(flags uint16, sequence, acknowledgment uint32) []byte {
-	packet := make(zctcpip.IPv4Packet, zctcpip.IPv4HeaderSize+zctcpip.TCPHeaderSize)
-	packet[0] = zctcpip.IPv4Version << 4
-	packet.SetHeaderLen(zctcpip.IPv4HeaderSize)
+	packet := make(tcpip.IPv4Packet, tcpip.IPv4HeaderSize+tcpip.TCPHeaderSize)
+	packet[0] = tcpip.IPv4Version << 4
+	packet.SetHeaderLen(tcpip.IPv4HeaderSize)
 	packet.SetTotalLength(uint16(len(packet)))
-	packet.SetProtocol(zctcpip.TCP)
-	tcpPacket := zctcpip.TCPPacket(packet.Payload())
+	packet.SetProtocol(tcpip.TCP)
+	tcpPacket := tcpip.TCPPacket(packet.Payload())
 	binary.BigEndian.PutUint32(tcpPacket[4:8], sequence)
 	binary.BigEndian.PutUint32(tcpPacket[8:12], acknowledgment)
 	tcpPacket[13] = byte(flags)
@@ -1916,17 +1916,17 @@ func makeTCPPacketWithSeq(flags uint16, sequence, acknowledgment uint32) []byte 
 }
 
 func makeUDPPacket(srcPort, dstPort uint16) []byte {
-	packet := make(zctcpip.IPv4Packet, zctcpip.IPv4HeaderSize+zctcpip.UDPHeaderSize)
-	packet[0] = zctcpip.IPv4Version << 4
-	packet.SetHeaderLen(zctcpip.IPv4HeaderSize)
+	packet := make(tcpip.IPv4Packet, tcpip.IPv4HeaderSize+tcpip.UDPHeaderSize)
+	packet[0] = tcpip.IPv4Version << 4
+	packet.SetHeaderLen(tcpip.IPv4HeaderSize)
 	packet.SetTotalLength(uint16(len(packet)))
-	packet.SetProtocol(zctcpip.UDP)
+	packet.SetProtocol(tcpip.UDP)
 	packet.SetSourceIP(net.IPv4(192, 0, 2, 1))
 	packet.SetDestinationIP(net.IPv4(198, 51, 100, 1))
-	udpPacket := zctcpip.UDPPacket(packet.Payload())
+	udpPacket := tcpip.UDPPacket(packet.Payload())
 	udpPacket.SetSourcePort(srcPort)
 	udpPacket.SetDestinationPort(dstPort)
-	udpPacket.SetLength(zctcpip.UDPHeaderSize)
+	udpPacket.SetLength(tcpip.UDPHeaderSize)
 	return packet
 }
 
