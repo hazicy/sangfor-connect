@@ -17,7 +17,7 @@ func handleTCPForwardingRequest(dialContext client.DialContextFunc, conn net.Con
 
 	proxy, err := dialContext(context.Background(), "tcp", remoteAddress)
 	if err != nil {
-		log.Printf("Port forwarding (TCP) dial %s failed: %v", remoteAddress, err)
+		log.Warnf("Port forwarding (TCP) dial %s failed: %v", remoteAddress, err)
 		_ = conn.Close()
 		return
 	}

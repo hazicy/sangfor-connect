@@ -135,7 +135,7 @@ func runCommand(action string, args []string) error {
 		return err
 	}
 	if opts.ShowVersion {
-		fmt.Println("sconnect " + zjuConnectVersionString())
+		fmt.Println("sconnect " + sconnectVersionString())
 		return nil
 	}
 	if flags.NArg() != 0 || opts.Logout || opts.AuthInfo || opts.TrustDevice || opts.UntrustDevice {

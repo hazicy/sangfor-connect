@@ -21,7 +21,11 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+      fail-fast: false
+    runs-on: ${{ matrix.os }}
 
     steps:
       - name: Checkout codebase
@@ -37,13 +41,19 @@ jobs:
         run: go mod download
 
       - name: Check formatting
+        if: matrix.os == 'ubuntu-latest'
         run: test -z "$(gofmt -l .)"
 
       - name: Vet
         run: go vet ./...
 
-      - name: Test
+      - name: Test (Linux)
+        if: matrix.os == 'ubuntu-latest'
         run: go test -race -count=1 ./...
+
+      - name: Test (Windows)
+        if: matrix.os == 'windows-latest'
+        run: go test -count=1 ./...
 
   build:
     needs: test
@@ -81,9 +91,9 @@ jobs:
           mkdir -p build_assets
           SHORT_SHA=$(git rev-parse --short HEAD)
           VERSION=dev
-          VERSION_FLAGS="-X main.zjuConnectVersion=${VERSION}"
+          VERSION_FLAGS="-X main.sconnectVersion=${VERSION}"
           if [ "${{ github.event_name }}" = "release" ]; then
-            VERSION_FLAGS="-X main.zjuConnectVersion=${RELEASE_TAG}"
+            VERSION_FLAGS="-X main.sconnectVersion=${RELEASE_TAG}"
           else
             VERSION_FLAGS="${VERSION_FLAGS} -X main.CommitID=${SHORT_SHA}"
           fi

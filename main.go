@@ -9,11 +9,11 @@ import (
 )
 
 var (
-	zjuConnectVersion = "dev"
-	CommitID          string
+	sconnectVersion = "dev"
+	CommitID        string
 )
 
 func main() {
-	cli.SetVersion(zjuConnectVersion, CommitID)
+	cli.SetVersion(sconnectVersion, CommitID)
 	os.Exit(cli.Main(os.Args[1:]))
 }

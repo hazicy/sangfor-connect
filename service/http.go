@@ -222,7 +222,7 @@ func newHTTPServer(bindAddr string, handler http.Handler) *http.Server {
 func ServeHTTP(bindAddr string, dialer *dial.Dialer) {
 	listener, err := net.Listen("tcp", bindAddr)
 	if err != nil {
-		log.Printf("HTTP listen failed: %v", err)
+		log.Errorf("HTTP listen failed: %v", err)
 		return
 	}
 	NewHTTPProxyServer(listener, dialer)()
@@ -253,7 +253,7 @@ func NewHTTPProxyServer(listener net.Listener, dialer *dial.Dialer) func() {
 			if errors.Is(err, http.ErrServerClosed) {
 				log.Println("HTTP server closed")
 			} else {
-				log.Println("HTTP listen failed: " + err.Error())
+				log.Errorf("HTTP listen failed: %v", err)
 			}
 		}
 	}

@@ -49,7 +49,7 @@ func NewSocks5Server(listener net.Listener, dialer *dial.Dialer, resolver *resol
 			if errors.Is(err, net.ErrClosed) {
 				log.Println("SOCKS5 server closed")
 			} else {
-				log.Println("SOCKS5 listen failed: " + err.Error())
+				log.Errorf("SOCKS5 listen failed: %v", err)
 			}
 		}
 	}

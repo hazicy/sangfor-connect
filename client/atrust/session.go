@@ -44,7 +44,7 @@ func (c *Client) startSessionRefresh(refresh func(context.Context) (auth.LoginRe
 				return
 			}
 			if err != nil {
-				log.Printf("aTrust authConfig refresh failed: %v", err)
+				log.Warnf("aTrust authConfig refresh failed: %v", err)
 				timer.Reset(min(interval, time.Minute))
 				continue
 			}
@@ -58,7 +58,7 @@ func (c *Client) startSessionRefresh(refresh func(context.Context) (auth.LoginRe
 					err = save(encoded)
 				}
 				if err != nil {
-					log.Printf("Failed to save refreshed aTrust cookies: %v", err)
+					log.Warnf("Failed to save refreshed aTrust cookies: %v", err)
 				}
 			}
 			timer.Reset(interval)

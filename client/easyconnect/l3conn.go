@@ -124,7 +124,7 @@ func (s *packetStream) retry(err error, backoff *time.Duration, consecutiveRejec
 		*consecutiveRejections = 0
 	}
 	if *consecutiveRejections == 5 {
-		log.Printf("VPN tunnel: replacement stream repeatedly failed (%v); fresh login required", err)
+		log.Errorf("VPN tunnel: replacement stream repeatedly failed (%v); fresh login required", err)
 		s.state("relogin-required")
 		return false
 	}

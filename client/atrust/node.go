@@ -134,7 +134,7 @@ func runNodeProbes(ctx context.Context, interval time.Duration, requests <-chan 
 			if time.Now().Before(nextFast) {
 				continue
 			}
-			log.Printf("L3 tunnel repeatedly failed to connect, checking available nodes")
+			log.Warnf("L3 tunnel repeatedly failed to connect, checking available nodes")
 		}
 		if ctx.Err() != nil {
 			return

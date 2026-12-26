@@ -125,7 +125,7 @@ func (u *UDPForward) startUDPForward() {
 		if err != nil {
 			u.putBuffer(buf)
 			if !errors.Is(err, net.ErrClosed) && u.ctx.Err() == nil {
-				log.Println("UDP forward: failed to read, terminating:", err)
+				log.Warn("UDP forward: failed to read, terminating:", err)
 			}
 			return
 		}
@@ -225,7 +225,7 @@ func (u *UDPForward) runConnection(key netip.AddrPort, clientAddr *net.UDPAddr, 
 	udpConn, err := u.stack.DialUDP(conn.ctx, cloneUDPAddr(u.dest))
 	if err != nil {
 		if conn.ctx.Err() == nil {
-			log.Println("UDP forward: failed to dial:", err)
+			log.Warn("UDP forward: failed to dial:", err)
 		}
 		return
 	}
@@ -254,7 +254,7 @@ func (u *UDPForward) runConnection(key netip.AddrPort, clientAddr *net.UDPAddr, 
 			u.releaseDatagram(data)
 			if err != nil {
 				if conn.ctx.Err() == nil {
-					log.Println("UDP forward: error sending packet to server:", err)
+					log.Warn("UDP forward: error sending packet to server:", err)
 				}
 				return
 			}

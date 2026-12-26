@@ -312,15 +312,15 @@ func (c *Client) Setup() error {
 	if c.testMultiLine {
 		configStr, err := c.requestConfig()
 		if err != nil {
-			log.Printf("Error occurred while requesting config: %v", err)
+			log.Warnf("Error occurred while requesting config: %v", err)
 		} else if err := c.parseLineListFromConfig(configStr); err != nil {
-			log.Printf("Error occurred while parsing config: %v", err)
+			log.Warnf("Error occurred while parsing config: %v", err)
 		} else {
 			log.Printf("Line list: %v", c.lineList)
 
 			bestLine, err := findBestLine(c.lineList, c.dialContext, c.tlsKeyLogWriter)
 			if err != nil {
-				log.Printf("Error occurred while finding best line: %v", err)
+				log.Warnf("Error occurred while finding best line: %v", err)
 			} else {
 				log.Printf("Best line: %v", bestLine)
 				if c.server != bestLine {
@@ -329,7 +329,7 @@ func (c *Client) Setup() error {
 					// the official client does when it switches gateways.
 					logoutCtx, cancel := context.WithTimeout(c.lifecycleCtx, 5*time.Second)
 					if err := c.Logout(logoutCtx); err != nil {
-						log.Printf("Logout before switching line failed: %v", err)
+						log.Warnf("Logout before switching line failed: %v", err)
 					}
 					cancel()
 
@@ -356,12 +356,12 @@ func (c *Client) Setup() error {
 	if c.parseResource {
 		resources, err := c.requestResources()
 		if err != nil {
-			log.Printf("Error occurred while requesting resources: %v", err)
+			log.Warnf("Error occurred while requesting resources: %v", err)
 		} else {
 			// Parse the resources
 			err = c.parseResources(resources)
 			if err != nil {
-				log.Printf("Error occurred while parsing resources: %v", err)
+				log.Warnf("Error occurred while parsing resources: %v", err)
 			}
 		}
 	}
@@ -518,7 +518,7 @@ func (c *Client) runSessionKeepAlive(ticks <-chan time.Time, requestTimeout time
 				return
 			}
 			failures++
-			log.Printf("update_session keepalive failed (%d in a row): %v", failures, err)
+			log.Warnf("update_session keepalive failed (%d in a row): %v", failures, err)
 			// The official client's shell polls the same endpoint and switches
 			// to "reconnecting" when it fails. Two consecutive failures (two
 			// minutes) means the session, not just the network, is likely gone;
@@ -551,7 +551,7 @@ func (c *Client) handleNetworkChange() {
 	// rotated the TwfID, and a stale token makes replacement streams fail.
 	updateCtx, updateCancel := context.WithTimeout(c.lifecycleCtx, 10*time.Second)
 	if err := c.requestUpdateSession(updateCtx); err != nil && c.lifecycleCtx.Err() == nil {
-		log.Printf("Session refresh after tunnel loss failed: %v", err)
+		log.Warnf("Session refresh after tunnel loss failed: %v", err)
 	}
 	updateCancel()
 	if refresher, ok := c.underlayDialer.(interface{ Refresh() string }); ok {
@@ -592,7 +592,7 @@ func (c *Client) probeSessionAfterTunnelLoss() {
 			return
 		}
 		lastErr = err
-		log.Printf("Session probe after tunnel loss failed: %v", err)
+		log.Warnf("Session probe after tunnel loss failed: %v", err)
 		if c.classifySessionFailure(err) {
 			return
 		}

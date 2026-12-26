@@ -94,7 +94,7 @@ func initialize(args []string) int {
 	}
 
 	if options.ShowVersion {
-		fmt.Printf("sconnect %s\n", zjuConnectVersionString())
+		fmt.Printf("sconnect %s\n", sconnectVersionString())
 		return 0
 	}
 

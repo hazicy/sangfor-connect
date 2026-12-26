@@ -268,7 +268,7 @@ func SetTrusted(serverAddress string, serverPort int, authData []byte, trusted b
 	if authData != nil {
 		err := json.Unmarshal(authData, &clientAuthData)
 		if err != nil {
-			log.Println("Error parsing client data:", err)
+			log.Warn("Error parsing client data:", err)
 			return err
 		}
 	}
@@ -366,7 +366,7 @@ func (c *Client) SetupContext(ctx context.Context, options SetupOptions) ([]byte
 	var clientAuthData auth.ClientAuthData
 	if options.ClientData != nil {
 		if err := json.Unmarshal(options.ClientData, &clientAuthData); err != nil {
-			log.Println("Error parsing client data:", err)
+			log.Warn("Error parsing client data:", err)
 			return nil, err
 		}
 	}
@@ -390,7 +390,7 @@ func (c *Client) SetupContext(ctx context.Context, options SetupOptions) ([]byte
 		return nil, err
 	}
 	if manifestErr != nil {
-		log.Printf("Failed to refresh aTrust server manifest, using cached version: %v", manifestErr)
+		log.Warnf("Failed to refresh aTrust server manifest, using cached version: %v", manifestErr)
 	}
 	clientAuthData.ServerVersionInfo = serverVersionInfo
 	parsedServerVersion, err := auth.ParseServerVersionInfo(serverVersionInfo)
@@ -450,7 +450,7 @@ func (c *Client) SetupContext(ctx context.Context, options SetupOptions) ([]byte
 			ChallengeHandler: options.ChallengeHandler,
 		})
 		if err != nil {
-			log.Println("Login error:", err)
+			log.Error("Login error:", err)
 			return nil, err
 		}
 		c.Username = loginResult.Username
@@ -460,7 +460,7 @@ func (c *Client) SetupContext(ctx context.Context, options SetupOptions) ([]byte
 
 		resourceData, err = sess.ClientResource()
 		if err != nil {
-			log.Println("Error fetching client resource:", err)
+			log.Error("Error fetching client resource:", err)
 			return nil, err
 		}
 

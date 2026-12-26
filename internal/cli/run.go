@@ -13,7 +13,7 @@ var conf configs.Config
 // SetVersion configures the build version metadata injected by package main.
 func SetVersion(version, commitID string) {
 	if version != "" {
-		zjuConnectVersion = version
+		sconnectVersion = version
 	}
 	if commitID != "" {
 		CommitID = commitID
@@ -26,7 +26,7 @@ func Main(args []string) int {
 		return exitCode
 	}
 	return app.Run(conf, app.Hooks{
-		Version:     zjuConnectVersionString(),
+		Version:     sconnectVersionString(),
 		Challenge:   daemon.Challenge(),
 		Stop:        daemon.Stop(),
 		NotifyReady: daemon.NotifyReady,

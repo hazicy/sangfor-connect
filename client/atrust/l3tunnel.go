@@ -109,7 +109,7 @@ func (t *L3Tunnel) updateVIP(ips []net.IP) {
 	t.vipMu.Unlock()
 	if changed && t.client != nil {
 		if err := t.client.applyIPUpdate(ipv4); err != nil {
-			log.Printf("Failed to apply updated l3-tunnel virtual IP %s: %v", ipv4, err)
+			log.Warnf("Failed to apply updated l3-tunnel virtual IP %s: %v", ipv4, err)
 			return
 		}
 		t.vipMu.Lock()

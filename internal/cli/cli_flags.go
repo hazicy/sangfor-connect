@@ -19,8 +19,8 @@ import (
 const envPrefix = "SCONNECT_"
 
 var (
-	zjuConnectVersion = "dev"
-	CommitID          string
+	sconnectVersion = "dev"
+	CommitID        string
 )
 
 type startupOptions struct {
@@ -44,11 +44,11 @@ var configAliases = []configAlias{
 	{"zju_dns_server", "remote_dns_server", "zju-dns-server", "remote-dns-server"},
 }
 
-func zjuConnectVersionString() string {
+func sconnectVersionString() string {
 	if CommitID != "" {
-		return zjuConnectVersion + "-" + CommitID
+		return sconnectVersion + "-" + CommitID
 	}
-	return zjuConnectVersion
+	return sconnectVersion
 }
 
 func newFlagSet(defaults configs.Config) *pflag.FlagSet {
