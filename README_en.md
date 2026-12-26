@@ -30,6 +30,16 @@ Unified **aTrust** & **EasyConnect** · Local proxies, split DNS, and built-in b
 | **Flexible Proxying** | Exposes **SOCKS5** and **HTTP** proxies out of the box, plus **Shadowsocks**, TCP/UDP port forwarding, split DNS, and experimental TUN mode. |
 | **Resilient Tunnels** | Handles network change detection, 30s L3 frame deadlines, automatic multi-node speed testing, and leak-free internal DNS retry. |
 
+## How It Works
+
+```mermaid
+flowchart LR
+    A["Terminal / Browser / Clash / sing-box"] -->|"SOCKS5 :1080<br/>HTTP :1081"| B["sconnect"]
+    B -->|"Split DNS / Routing"| C["aTrust / EasyConnect Tunnel"]
+    C -->|"Encrypted Link"| D["Sangfor VPN Gateway"]
+    D --> E["Internal Network Resources"]
+```
+
 ## Quick Start
 
 ### 1. Install
@@ -89,6 +99,51 @@ By default, `sconnect` listens on **SOCKS5 (`127.0.0.1:1080`)** and **HTTP (`127
 export http_proxy=http://127.0.0.1:1081
 export https_proxy=http://127.0.0.1:1081
 export all_proxy=socks5://127.0.0.1:1080
+```
+
+## Integrating with Clash / sing-box
+
+Use `sconnect` as a local outbound proxy in Clash (Mihomo) or sing-box to **route only internal traffic through the VPN** while keeping all other traffic on your regular proxy or direct connection.
+
+### Clash (Mihomo)
+
+```yaml
+proxies:
+  - name: "sconnect"
+    type: socks5
+    server: 127.0.0.1
+    port: 1080
+    udp: true
+
+rules:
+  # Replace with your internal domains and CIDRs
+  - DOMAIN-SUFFIX,corp.example.com,sconnect
+  - IP-CIDR,10.0.0.0/8,sconnect,no-resolve
+  - IP-CIDR,172.16.0.0/12,sconnect,no-resolve
+```
+
+### sing-box
+
+```json
+{
+  "outbounds": [
+    {
+      "type": "socks",
+      "tag": "sconnect",
+      "server": "127.0.0.1",
+      "server_port": 1080
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "domain_suffix": ["corp.example.com"],
+        "ip_cidr": ["10.0.0.0/8", "172.16.0.0/12"],
+        "outbound": "sconnect"
+      }
+    ]
+  }
+}
 ```
 
 ## Commands

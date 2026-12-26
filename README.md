@@ -30,6 +30,16 @@
 | **灵活代理与分流** | 开箱提供 **SOCKS5** 与 **HTTP** 代理，同时支持 **Shadowsocks**、TCP/UDP 端口转发、内网 DNS 分流与实验性 TUN 模式。 |
 | **断线自动恢复** | 支持网络切换探测、L3 隧道读写超时保护、多节点自动测速选线与内网 DNS 防泄露等待重试。 |
 
+## 工作原理
+
+```mermaid
+flowchart LR
+    A["终端 / 浏览器 / Clash / sing-box"] -->|"SOCKS5 :1080<br/>HTTP :1081"| B["sconnect"]
+    B -->|"内网 DNS / 分流"| C["aTrust / EasyConnect 隧道"]
+    C -->|"加密链路"| D["深信服 VPN 网关"]
+    D --> E["公司 / 校园内网资源"]
+```
+
 ## 快速开始
 
 ### 1. 安装
@@ -89,6 +99,51 @@ sconnect start
 export http_proxy=http://127.0.0.1:1081
 export https_proxy=http://127.0.0.1:1081
 export all_proxy=socks5://127.0.0.1:1080
+```
+
+## 配合 Clash / sing-box 分流
+
+将 `sconnect` 作为本地出站节点接入 Clash（Mihomo）或 sing-box，即可实现**仅内网流量走 VPN，其余流量照常走日常代理或直连**。
+
+### Clash (Mihomo)
+
+```yaml
+proxies:
+  - name: "sconnect"
+    type: socks5
+    server: 127.0.0.1
+    port: 1080
+    udp: true
+
+rules:
+  # 按需替换为你的内网域名与网段
+  - DOMAIN-SUFFIX,corp.example.com,sconnect
+  - IP-CIDR,10.0.0.0/8,sconnect,no-resolve
+  - IP-CIDR,172.16.0.0/12,sconnect,no-resolve
+```
+
+### sing-box
+
+```json
+{
+  "outbounds": [
+    {
+      "type": "socks",
+      "tag": "sconnect",
+      "server": "127.0.0.1",
+      "server_port": 1080
+    }
+  ],
+  "route": {
+    "rules": [
+      {
+        "domain_suffix": ["corp.example.com"],
+        "ip_cidr": ["10.0.0.0/8", "172.16.0.0/12"],
+        "outbound": "sconnect"
+      }
+    ]
+  }
+}
 ```
 
 ## 命令速查
