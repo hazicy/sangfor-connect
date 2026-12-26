@@ -324,3 +324,43 @@ func TestDialContextResolvesThroughConfiguredLocalDNSServer(t *testing.T) {
 	}
 	_ = conn.Close()
 }
+
+func TestIsFakeIP(t *testing.T) {
+	cases := []struct {
+		ip   string
+		want bool
+	}{
+		{"198.18.0.1", true},
+		{"198.19.255.254", true},
+		{"fc00::1", true},
+		{"47.94.253.20", false},
+		{"192.168.66.1", false},
+		{"198.20.0.1", false},
+		{"2001:4860:4860::8888", false},
+	}
+	for _, tc := range cases {
+		if got := isFakeIP(net.ParseIP(tc.ip)); got != tc.want {
+			t.Errorf("isFakeIP(%s) = %v, want %v", tc.ip, got, tc.want)
+		}
+	}
+}
+
+func TestFilterNonFakeIPs(t *testing.T) {
+	ips := []net.IP{
+		net.ParseIP("198.18.0.10"),
+		net.ParseIP("47.94.253.20"),
+		net.ParseIP("fc00::1"),
+	}
+	got := filterNonFakeIPs(ips)
+	if len(got) != 1 || !got[0].Equal(net.ParseIP("47.94.253.20")) {
+		t.Fatalf("filterNonFakeIPs() = %v, want [47.94.253.20]", got)
+	}
+}
+
+func TestParseInterfaceDNSServers(t *testing.T) {
+	got := parseInterfaceDNSServers("192.168.66.1, 127.0.0.1\n198.18.0.2 192.168.66.1 223.5.5.5\n")
+	want := []string{"192.168.66.1:53", "223.5.5.5:53"}
+	if len(got) != len(want) || got[0] != want[0] || got[1] != want[1] {
+		t.Fatalf("parseInterfaceDNSServers() = %v, want %v", got, want)
+	}
+}

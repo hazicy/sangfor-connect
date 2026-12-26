@@ -169,12 +169,120 @@ func (d *Dialer) wrapCapture(conn net.Conn) net.Conn {
 	return d.capture.Wrap(conn)
 }
 
+var (
+	fallbackDNSServers = []string{
+		"223.5.5.5:53",
+		"119.29.29.29:53",
+		"1.1.1.1:53",
+		"8.8.8.8:53",
+	}
+	systemDNSFallbackTimeout  = 2 * time.Second
+	lookupInterfaceDNSServers = detectInterfaceDNSServers
+)
+
 func dialContextOnInterface(ctx context.Context, network, address, interfaceName, localDNSServer string) (net.Conn, error) {
 	dialer := &platformdialer.Dialer{InterfaceName: interfaceName}
-	if interfaceName != "" || localDNSServer != "" {
+	if localDNSServer != "" {
 		dialer.Resolver = newUnderlayResolver(interfaceName, localDNSServer)
+		return dialer.DialContext(ctx, network, address)
 	}
-	return dialer.DialContext(ctx, network, address)
+	if interfaceName == "" {
+		return dialer.DialContext(ctx, network, address)
+	}
+
+	host, port, err := net.SplitHostPort(address)
+	if err != nil || net.ParseIP(host) != nil {
+		return dialer.DialContext(ctx, network, address)
+	}
+
+	ips, resolveErr := resolveUnderlayHost(ctx, interfaceName, host)
+	if resolveErr != nil {
+		return nil, resolveErr
+	}
+
+	var lastErr error
+	for _, ip := range ips {
+		conn, dialErr := dialer.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if dialErr == nil {
+			return conn, nil
+		}
+		lastErr = dialErr
+	}
+	return nil, lastErr
+}
+
+func resolveUnderlayHost(ctx context.Context, interfaceName, host string) ([]net.IP, error) {
+	var lastErr error
+
+	// 1. Prefer the physical interface's own DHCP DNS (unaffected by external TUN/Fake-IP).
+	for _, server := range lookupInterfaceDNSServers(interfaceName) {
+		if ips, err := lookupRealIPs(ctx, interfaceName, server, host); err == nil {
+			return ips, nil
+		} else {
+			lastErr = err
+		}
+	}
+
+	// 2. Try system DNS on the underlay interface.
+	if ips, err := lookupRealIPs(ctx, interfaceName, "", host); err == nil {
+		return ips, nil
+	} else {
+		lastErr = err
+	}
+
+	// 3. Final fallback to public DNS servers on the underlay interface.
+	for _, server := range fallbackDNSServers {
+		if ips, err := lookupRealIPs(ctx, interfaceName, server, host); err == nil {
+			return ips, nil
+		} else {
+			lastErr = err
+		}
+	}
+
+	if lastErr != nil {
+		return nil, lastErr
+	}
+	return nil, fmt.Errorf("lookup %s: only fake-ip addresses returned", host)
+}
+
+func lookupRealIPs(ctx context.Context, interfaceName, dnsServer, host string) ([]net.IP, error) {
+	lookupCtx, cancel := context.WithTimeout(ctx, systemDNSFallbackTimeout)
+	defer cancel()
+
+	ips, err := newUnderlayResolver(interfaceName, dnsServer).LookupIP(lookupCtx, "ip", host)
+	if err != nil {
+		return nil, err
+	}
+	realIPs := filterNonFakeIPs(ips)
+	if len(realIPs) == 0 {
+		return nil, fmt.Errorf("lookup %s via %q: only fake-ip addresses returned", host, dnsServer)
+	}
+	return realIPs, nil
+}
+
+func filterNonFakeIPs(ips []net.IP) []net.IP {
+	realIPs := make([]net.IP, 0, len(ips))
+	for _, ip := range ips {
+		if !isFakeIP(ip) {
+			realIPs = append(realIPs, ip)
+		}
+	}
+	return realIPs
+}
+
+func isFakeIP(ip net.IP) bool {
+	if ip == nil {
+		return false
+	}
+	if ip4 := ip.To4(); ip4 != nil {
+		// 198.18.0.0/15 (RFC 2544 benchmark range, commonly used for TUN Fake-IP)
+		return ip4[0] == 198 && (ip4[1] == 18 || ip4[1] == 19)
+	}
+	if ip16 := ip.To16(); ip16 != nil {
+		// fc00::/18 (commonly used for TUN Fake-IPv6)
+		return ip16[0] == 0xfc && ip16[1] == 0x00 && (ip16[2]&0xc0) == 0
+	}
+	return false
 }
 
 func newUnderlayResolver(interfaceName, localDNSServer string) *net.Resolver {
