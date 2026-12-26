@@ -30,7 +30,7 @@ func (s Session) LogoutWithCheckpoint(save func([]Cookie) error) error {
 	snapshot, err := s.Refresh(s.ctx)
 	if err != nil {
 		if errors.Is(err, ErrSessionEnded) {
-			log.Println("aTrust authConfig: session already inactive. Skipping logout POST.")
+			log.Debug("aTrust authConfig: session already inactive. Skipping logout POST.")
 		}
 		return fmt.Errorf("check saved session: %w", err)
 	}
@@ -48,7 +48,7 @@ func (s Session) LogoutWithCheckpoint(save func([]Cookie) error) error {
 	req.Header.Set("User-Agent", UserAgent)
 	req.Header.Set("x-csrf-token", s.csrfToken)
 	req.Header.Set("x-sdp-traceid", s.randSdpId())
-	log.Println("Perform POST /passport/v1/user/logout")
+	log.Debug("Perform POST /passport/v1/user/logout")
 	resp, err := s.request(req)
 	if err != nil {
 		return fmt.Errorf("logout POST: %w", err)
@@ -57,11 +57,11 @@ func (s Session) LogoutWithCheckpoint(save func([]Cookie) error) error {
 	resp.Body.Close()
 	switch {
 	case errors.Is(err, ErrSessionEnded):
-		log.Printf("aTrust logout POST: HTTP %d, session already inactive (code %d)", resp.StatusCode, sessionExpiredCode)
+		log.Debugf("aTrust logout POST: HTTP %d, session already inactive (code %d)", resp.StatusCode, sessionExpiredCode)
 	case err != nil:
 		return err
 	default:
-		log.Printf("aTrust logout POST: HTTP %d, code 0. Verifying session.", resp.StatusCode)
+		log.Debugf("aTrust logout POST: HTTP %d, code 0. Verifying session.", resp.StatusCode)
 	}
 
 	// A logout response may delete or replace the SID. Probe with the exact
@@ -77,7 +77,7 @@ func (s Session) LogoutWithCheckpoint(save func([]Cookie) error) error {
 	_, err = s.onlineInfo()
 	switch {
 	case errors.Is(err, ErrSessionEnded):
-		log.Printf("aTrust logout verified: onlineInfo returned code %d.", sessionExpiredCode)
+		log.Debugf("aTrust logout verified: onlineInfo returned code %d.", sessionExpiredCode)
 		return nil
 	case err != nil:
 		return fmt.Errorf("aTrust logout unconfirmed: %w", err)

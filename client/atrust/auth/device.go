@@ -17,7 +17,7 @@ type QueryDeviceResult struct {
 }
 
 func (s *Session) QueryDevice() (*QueryDeviceResult, error) {
-	log.Println("Perform GET /passport/v1/security/queryDevice")
+	log.Debug("Perform GET /passport/v1/security/queryDevice")
 
 	u := s.baseURL + "/passport/v1/security/queryDevice"
 	params := WithSharedParams(url.Values{
@@ -63,7 +63,7 @@ func (s *Session) QueryDevice() (*QueryDeviceResult, error) {
 }
 
 func (s *Session) TrustDevice(idList []string) error {
-	log.Println("Perform POST /passport/v1/security/trustDevice")
+	log.Debug("Perform POST /passport/v1/security/trustDevice")
 
 	u := s.baseURL + "/passport/v1/security/trustDevice"
 	payload := map[string]interface{}{
@@ -103,7 +103,7 @@ func (s *Session) TrustDevice(idList []string) error {
 }
 
 func (s *Session) UntrustDevice(idList []string) error {
-	log.Println("Perform POST /passport/v1/security/untrustDevice")
+	log.Debug("Perform POST /passport/v1/security/untrustDevice")
 
 	u := s.baseURL + "/passport/v1/security/untrustDevice"
 	payload := map[string]interface{}{

@@ -30,7 +30,7 @@ func (s *Session) completeCustomSMS() (authStep, error) {
 }
 
 func (s *Session) sendCustomSMS() error {
-	log.Println("Perform POST /passport/v1/auth/customSms")
+	log.Debug("Perform POST /passport/v1/auth/customSms")
 
 	payload := struct {
 		IsPrevEffect string `json:"isPrevEffect"`
@@ -84,7 +84,7 @@ func (s *Session) sendCustomSMS() error {
 }
 
 func (s *Session) customSMSCheckCode(code string, skipSecondaryAuth bool) (authStep, error) {
-	log.Println("Perform POST /passport/v1/auth/customSms")
+	log.Debug("Perform POST /passport/v1/auth/customSms")
 
 	skipSecondaryAuthStr := "0"
 	if skipSecondaryAuth {

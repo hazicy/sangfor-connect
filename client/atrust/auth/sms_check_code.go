@@ -61,7 +61,7 @@ func (s *Session) loginAuthSmsCheckCode(phone, loginDomain, graphCodeFile string
 }
 
 func (s *Session) sendSms(phone, loginDomain, graphCheckCode string) (int, error) {
-	log.Println("Perform POST /passport/v1/public/sendSms")
+	log.Debug("Perform POST /passport/v1/public/sendSms")
 
 	data := map[string]interface{}{
 		"phone":          phone + "@" + loginDomain,
@@ -111,7 +111,7 @@ func (s *Session) sendSms(phone, loginDomain, graphCheckCode string) (int, error
 }
 
 func (s *Session) smsCheckCodeImpl(code, phone, loginDomain, graphCheckCode string) (int, error) {
-	log.Println("Perform POST /passport/v1/auth/smsCheckCode")
+	log.Debug("Perform POST /passport/v1/auth/smsCheckCode")
 
 	data := map[string]interface{}{
 		"code":  code,

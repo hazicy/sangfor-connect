@@ -119,10 +119,10 @@ func initialize(args []string) int {
 		}
 		err := app.LogoutFile(conf, path, nil)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "Logout failed:", err)
+			fmt.Fprintf(os.Stderr, "Error: %s logout failed: %v\n", conf.Protocol, err)
 			return 1
 		}
-		fmt.Printf("Saved %s session cleared.\n", conf.Protocol)
+		fmt.Printf("Logged out of %s and cleared saved session.\n", conf.Protocol)
 		return 0
 	}
 	if options.AuthInfo {

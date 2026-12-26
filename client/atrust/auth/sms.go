@@ -92,7 +92,7 @@ func authStepFromData(data authStepData) authStep {
 }
 
 func (s *Session) authCheck() (authStep, error) {
-	log.Println("Perform GET /passport/v1/auth/authCheck")
+	log.Debug("Perform GET /passport/v1/auth/authCheck")
 
 	u := s.baseURL + "/passport/v1/auth/authCheck"
 	req, _ := http.NewRequest("GET", u+"?"+WithSharedParams(nil).Encode(), nil)
@@ -136,7 +136,7 @@ func (s *Session) authCheck() (authStep, error) {
 }
 
 func (s *Session) phoneNumber(authID string) ([]string, error) {
-	log.Println("Perform GET /passport/v1/public/phoneNumber")
+	log.Debug("Perform GET /passport/v1/public/phoneNumber")
 
 	u := s.baseURL + "/passport/v1/public/phoneNumber"
 	params := WithSharedParams(nil)
@@ -207,7 +207,7 @@ func parsePhoneNumbers(raw json.RawMessage) ([]string, error) {
 }
 
 func (s *Session) authSms(step authStep) error {
-	log.Println("Perform GET /passport/v1/auth/sms")
+	log.Debug("Perform GET /passport/v1/auth/sms")
 	u := s.baseURL + "/passport/v1/auth/sms"
 	params := WithSharedParams(url.Values{
 		"action": {"sendsms"},
@@ -262,7 +262,7 @@ func (s *Session) authSms(step authStep) error {
 }
 
 func (s *Session) smsCheckCode(step authStep) (authStep, error) {
-	log.Println("Perform POST /passport/v1/auth/sms")
+	log.Debug("Perform POST /passport/v1/auth/sms")
 
 	challenge := authchallenge.CodeChallenge{
 		Kind:                 authchallenge.CodeSMS,

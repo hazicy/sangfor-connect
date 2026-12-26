@@ -43,7 +43,7 @@ func KeepAlive(ctx context.Context, resolver *resolve.Resolver, dialer *dial.Dia
 		}
 
 		if remoteUDPResolver == nil && remoteTCPResolver == nil {
-			log.Printf("KeepAlive: No remote resolver available")
+			log.Warn("KeepAlive: No remote resolver available")
 			return
 		}
 
@@ -62,7 +62,7 @@ func KeepAlive(ctx context.Context, resolver *resolve.Resolver, dialer *dial.Dia
 					}
 					useTCP = true
 				} else {
-					log.Printf("KeepAlive using UDP: OK")
+					log.Debugf("KeepAlive using UDP: OK")
 				}
 			}
 
@@ -70,10 +70,10 @@ func KeepAlive(ctx context.Context, resolver *resolve.Resolver, dialer *dial.Dia
 				_, err := remoteTCPResolver.LookupIP(requestCtx, "ip4", "www.baidu.com")
 				if err != nil {
 					if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-						log.Printf("KeepAlive using TCP error: %s", err)
+						log.Warnf("KeepAlive using TCP error: %s", err)
 					}
 				} else {
-					log.Printf("KeepAlive using TCP: OK")
+					log.Debugf("KeepAlive using TCP: OK")
 				}
 			}
 			cancel()

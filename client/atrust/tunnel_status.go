@@ -44,7 +44,7 @@ func (t *L3Tunnel) disconnected(group string, conn *l3TunnelConn, reason string)
 	h.reason = reason
 	h.lastRX = max(h.lastRX, conn.metrics.lastRX.Load())
 	t.history[group] = h
-	log.Printf("L3 tunnel %s disconnected: %s", group, reason)
+	log.Warnf("L3 tunnel %s disconnected: %s", group, reason)
 }
 
 // TunnelStatus reports each active node group independently.

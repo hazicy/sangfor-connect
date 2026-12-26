@@ -90,7 +90,7 @@ func validateHTTPSOauth2CallbackURL(callbackURL *url.URL) error {
 }
 
 func (s *Session) httpsOauth2(callback string) error {
-	log.Println("Perform GET /passport/v1/auth/httpsOauth2")
+	log.Debug("Perform GET /passport/v1/auth/httpsOauth2")
 
 	req, _ := http.NewRequest("GET", callback, nil)
 	req.Header.Set("User-Agent", UserAgent)

@@ -23,7 +23,7 @@ func RegisterTerminalFunc(execName string, fun TerminalFunc) {
 	defer terminalMu.Unlock()
 
 	if terminalBegin {
-		log.Println("Terminal already started, skip registering func:", execName)
+		log.Debugf("Terminal already started, skip registering hook: %s", execName)
 		return
 	}
 
@@ -31,7 +31,7 @@ func RegisterTerminalFunc(execName string, fun TerminalFunc) {
 		f:    fun,
 		name: execName,
 	})
-	log.Println("Register func on terminal:", execName)
+	log.Debugf("Register terminal hook: %s", execName)
 }
 
 func ExecTerminalFunc(ctx context.Context) []error {
@@ -47,12 +47,12 @@ func ExecTerminalFunc(ctx context.Context) []error {
 	var errList []error
 	for i := len(funcList) - 1; i >= 0; i-- {
 		item := funcList[i]
-		log.Println("Exec func on terminal:", item.name)
+		log.Debugf("Exec terminal hook: %s", item.name)
 		if err := item.f(ctx); err != nil {
 			errList = append(errList, err)
-			log.Println("Exec func on terminal ", item.name, "failed:", err)
+			log.Warnf("Terminal hook %s failed: %v", item.name, err)
 		} else {
-			log.Println("Exec func on terminal ", item.name, "success")
+			log.Debugf("Terminal hook %s succeeded", item.name)
 		}
 	}
 	return errList

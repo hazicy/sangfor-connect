@@ -42,7 +42,7 @@ func (s *Session) loginAuthPsw(username, password, loginDomain, graphCodeFile st
 }
 
 func (s *Session) pswImpl(username, password, loginDomain, graphCheckCode string) (int, error) {
-	log.Println("Perform POST /passport/v1/auth/psw")
+	log.Debug("Perform POST /passport/v1/auth/psw")
 
 	N, ok := new(big.Int).SetString(s.pubKey, 16)
 	if !ok {

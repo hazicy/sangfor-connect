@@ -145,15 +145,15 @@ func (h *SessionHandle) Finish(cfg configs.Config) bool {
 		return true
 	}
 	if cfg.KeepSession {
-		log.Printf("%s session kept. Run with -logout to end it.", cfg.Protocol)
+		log.Infof("%s session kept (run \"sconnect logout\" to end it later).", cfg.Protocol)
 		return true
 	}
-	log.Printf("Logging out of %s...", cfg.Protocol)
+	log.Infof("Logging out of %s...", cfg.Protocol)
 	if err := LogoutFile(cfg, h.Path(), h.Current()); err != nil {
-		log.Printf("%s logout failed: %v. Retry with -logout -protocol %s -client-data-file %q", cfg.Protocol, err, cfg.Protocol, h.Path())
+		log.Warnf("%s logout failed: %v (retry with \"sconnect logout\")", cfg.Protocol, err)
 		return false
 	}
-	log.Printf("Saved %s session cleared.", cfg.Protocol)
+	log.Infof("Logged out of %s.", cfg.Protocol)
 	return true
 }
 
@@ -161,13 +161,13 @@ func (h *SessionHandle) Finish(cfg configs.Config) bool {
 func (h *SessionHandle) StopResult(cfg configs.Config, ok bool) string {
 	switch {
 	case !ok:
-		return fmt.Sprintf("error: proxy stopped but %s logout is unconfirmed. Check logs and retry with -logout.", cfg.Protocol)
+		return fmt.Sprintf("error: proxy stopped, but %s logout is unconfirmed (run \"sconnect logout\" to retry).", cfg.Protocol)
 	case h == nil || !h.Saved():
 		return "Background proxy stopped."
 	case cfg.KeepSession:
-		return fmt.Sprintf("Background proxy stopped. %s session retained (-keep-session).", cfg.Protocol)
+		return fmt.Sprintf("Background proxy stopped (%s session kept; run \"sconnect logout\" to end it).", cfg.Protocol)
 	default:
-		return fmt.Sprintf("Background proxy stopped. %s session ended or already inactive. Saved session cleared.", cfg.Protocol)
+		return fmt.Sprintf("Background proxy stopped and %s session logged out.", cfg.Protocol)
 	}
 }
 

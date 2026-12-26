@@ -95,7 +95,7 @@ func (s *Session) bindAuthDevice() (authStep, error) {
 }
 
 func (s *Session) requestBindAuthDevice(unbindList string) (bindAuthDeviceResponse, error) {
-	log.Println("Perform POST /passport/v1/auth/bindAuthDevice")
+	log.Debug("Perform POST /passport/v1/auth/bindAuthDevice")
 
 	body, err := json.Marshal(map[string]string{
 		"unbindList": unbindList,

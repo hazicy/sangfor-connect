@@ -17,7 +17,7 @@ import (
 )
 
 func (s *Session) ServerVersionInfo() ([]byte, error) {
-	log.Println("Perform GET /public/manifest")
+	log.Debug("Perform GET /public/manifest")
 
 	req, err := http.NewRequest(http.MethodGet, s.baseURL+"/public/manifest", nil)
 	if err != nil {
@@ -55,7 +55,7 @@ func (s *Session) authConfig(mod, needTicket bool) (int, []AuthInfo, error) {
 }
 
 func (s *Session) authConfigContext(ctx context.Context, mod, needTicket, refresh bool) (int, []AuthInfo, error) {
-	log.Println("Perform GET /passport/v1/public/authConfig")
+	log.Debug("Perform GET /passport/v1/public/authConfig")
 
 	params := WithSharedParams(nil)
 	if mod {
@@ -252,7 +252,7 @@ func (s *Session) performAntiMITMRequestContext(ctx context.Context, data antiMI
 }
 
 func (s *Session) reportEnv() error {
-	log.Println("Perform POST /controller/v1/public/reportEnv")
+	log.Debug("Perform POST /controller/v1/public/reportEnv")
 
 	u := s.baseURL + "/controller/v1/public/reportEnv"
 
@@ -308,7 +308,7 @@ func (s *Session) reportEnv() error {
 }
 
 func (s *Session) onlineInfo() (string, error) {
-	log.Println("Perform GET /passport/v1/user/onlineInfo")
+	log.Debug("Perform GET /passport/v1/user/onlineInfo")
 
 	u := s.baseURL + "/passport/v1/user/onlineInfo"
 	req, _ := http.NewRequest("GET", u+"?"+WithSharedParams(nil).Encode(), nil)
@@ -340,7 +340,7 @@ func (s *Session) onlineInfo() (string, error) {
 }
 
 func (s *Session) ClientResource() ([]byte, error) {
-	log.Println("Perform POST /controller/v1/user/clientResource")
+	log.Debug("Perform POST /controller/v1/user/clientResource")
 
 	u := s.baseURL + "/controller/v1/user/clientResource"
 	payload := map[string]interface{}{
@@ -370,7 +370,7 @@ func (s *Session) ClientResource() ([]byte, error) {
 }
 
 func (s *Session) checkCode() ([]byte, error) {
-	log.Println("Perform GET /passport/v1/public/checkCode")
+	log.Debug("Perform GET /passport/v1/public/checkCode")
 
 	u := s.baseURL + "/passport/v1/public/checkCode"
 	params := WithSharedParams(url.Values{

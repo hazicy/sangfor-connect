@@ -84,7 +84,7 @@ func validateCASCallbackURL(callbackURL *url.URL) error {
 }
 
 func (s *Session) cas(callback string) error {
-	log.Println("Perform GET /passport/v1/auth/cas")
+	log.Debug("Perform GET /passport/v1/auth/cas")
 
 	req, _ := http.NewRequest("GET", callback, nil)
 	req.Header.Set("User-Agent", UserAgent)
