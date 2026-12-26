@@ -7,7 +7,7 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"go4.org/netipx"
 )
 
@@ -21,10 +21,10 @@ type ConnectDeps struct {
 
 // Provider encapsulates protocol-specific connection, resource policy, and logout logic.
 type Provider interface {
-	Connect(ctx context.Context, cfg *configs.Config, deps ConnectDeps) (client.Client, *SessionHandle, error)
-	EnrichResources(cfg configs.Config, ipResources []client.IPResource, ipSet *netipx.IPSet, domainResources client.DomainResources) ([]client.IPResource, *netipx.IPSet, client.DomainResources)
-	DefaultTUNRoutes(cfg configs.Config) []string
-	Logout(cfg configs.Config, path string, expected []byte) error
+	Connect(ctx context.Context, cfg *config.Config, deps ConnectDeps) (client.Client, *SessionHandle, error)
+	EnrichResources(cfg config.Config, ipResources []client.IPResource, ipSet *netipx.IPSet, domainResources client.DomainResources) ([]client.IPResource, *netipx.IPSet, client.DomainResources)
+	DefaultTUNRoutes(cfg config.Config) []string
+	Logout(cfg config.Config, path string, expected []byte) error
 }
 
 // GetProvider returns the Provider for the given protocol name.

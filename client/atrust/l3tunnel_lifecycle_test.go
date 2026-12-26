@@ -20,7 +20,7 @@ import (
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
 	"github.com/hazicy/sangfor-connect/internal/tcpip"
-	zlog "github.com/hazicy/sangfor-connect/log"
+	zlog "github.com/hazicy/sangfor-connect/internal/log"
 )
 
 func newSessionTestClient() *Client {

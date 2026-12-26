@@ -8,7 +8,7 @@ import (
 	"net/http"
 
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 type SMSLogin struct {

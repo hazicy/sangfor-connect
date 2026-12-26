@@ -18,7 +18,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"golang.org/x/sys/windows"
 )
 
@@ -73,7 +73,7 @@ type controlEndpoint struct {
 }
 
 // Launch starts the background proxy worker on Windows.
-func Launch(dir string, cfg configs.Config) error {
+func Launch(dir string, cfg config.Config) error {
 	guard, err := takeLock(dir, "start.lock")
 	if isLockBusy(err) {
 		return errors.New("another background start is in progress")
@@ -149,45 +149,45 @@ func Launch(dir string, cfg configs.Config) error {
 }
 
 // Initialize connects a spawned worker to its launcher socket and returns the received config.
-func Initialize(args []string) (configs.Config, error) {
+func Initialize(args []string) (config.Config, error) {
 	if len(args) != 2 {
-		return configs.Config{}, errors.New("invalid worker arguments")
+		return config.Config{}, errors.New("invalid worker arguments")
 	}
 	addr, token := args[0], args[1]
 	conn, err := net.DialTimeout("tcp", addr, 5*time.Second)
 	if err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Minute))
 	if _, err = fmt.Fprintln(conn, token); err != nil {
 		conn.Close()
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	var options workerConfig
 	if err = json.NewDecoder(conn).Decode(&options); err != nil {
 		conn.Close()
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	if err = os.Chdir(options.Cwd); err != nil {
 		conn.Close()
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	lock, err := takeLock(options.Dir, "background.lock")
 	if err != nil {
 		conn.Close()
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	controlToken, err := randomToken()
 	if err != nil {
 		lock.Close()
 		conn.Close()
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		lock.Close()
 		conn.Close()
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	epPath := filepath.Join(options.Dir, "control.json")
 	epData, err := json.Marshal(controlEndpoint{Addr: listener.Addr().String(), Token: controlToken})
@@ -195,13 +195,13 @@ func Initialize(args []string) (configs.Config, error) {
 		listener.Close()
 		lock.Close()
 		conn.Close()
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	if err = os.WriteFile(epPath, epData, 0600); err != nil {
 		listener.Close()
 		lock.Close()
 		conn.Close()
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	startBackgroundWorker(lock, conn, listener, options.Config, controlToken, func() {
 		_ = os.Remove(epPath)

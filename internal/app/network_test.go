@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 )
 
 type dnsClient struct {
@@ -23,18 +23,18 @@ func (c dnsClient) DNSServer() (string, error) {
 func (c dnsClient) DNSServers() ([]string, error) { return c.servers, nil }
 
 func TestDNSServers(t *testing.T) {
-	auto := configs.Config{RemoteDNSServer: "auto", SecondaryDNSServer: "auto"}
+	auto := config.Config{RemoteDNSServer: "auto", SecondaryDNSServer: "auto"}
 	for _, tt := range []struct {
 		name               string
-		conf               configs.Config
+		conf               config.Config
 		client             client.Client
 		primary, secondary string
 		enabled            bool
 	}{
 		{"policy", auto, dnsClient{servers: []string{"192.0.2.1", "192.0.2.2"}}, "192.0.2.1", "192.0.2.2", true},
 		{"missing", auto, dnsClient{}, "10.10.0.21", "114.114.114.114", false},
-		{"explicit", configs.Config{RemoteDNSServer: "192.0.2.3", SecondaryDNSServer: "192.0.2.4"}, nil, "192.0.2.3", "192.0.2.4", true},
-		{"disabled", configs.Config{DisableRemoteDNS: true, RemoteDNSServer: "auto"}, nil, "auto", "", false},
+		{"explicit", config.Config{RemoteDNSServer: "192.0.2.3", SecondaryDNSServer: "192.0.2.4"}, nil, "192.0.2.3", "192.0.2.4", true},
+		{"disabled", config.Config{DisableRemoteDNS: true, RemoteDNSServer: "auto"}, nil, "auto", "", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			p, s, enabled := dnsServers(tt.conf, tt.client)

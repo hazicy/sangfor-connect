@@ -6,7 +6,7 @@ import (
 	"os"
 	"strings"
 
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/knadh/koanf/parsers/toml/v2"
 	"github.com/knadh/koanf/providers/env/v2"
 	"github.com/knadh/koanf/providers/file"
@@ -24,7 +24,7 @@ var (
 )
 
 type startupOptions struct {
-	Config        configs.Config
+	Config        config.Config
 	ShowVersion   bool
 	AuthInfo      bool
 	TrustDevice   bool
@@ -51,7 +51,7 @@ func sconnectVersionString() string {
 	return sconnectVersion
 }
 
-func newFlagSet(defaults configs.Config) *pflag.FlagSet {
+func newFlagSet(defaults config.Config) *pflag.FlagSet {
 	flags := pflag.NewFlagSet("sconnect", pflag.ContinueOnError)
 	flags.String("protocol", defaults.Protocol, "Protocol (easyconnect, atrust)")
 	flags.String("server", defaults.ServerAddress, "EasyConnect/aTrust server address")
@@ -125,7 +125,7 @@ func loadStartupOptions(args []string, environ func() []string) (startupOptions,
 }
 
 func loadCommandOptions(args []string, environ func() []string, action string) (startupOptions, *pflag.FlagSet, error) {
-	defaults := configs.Default()
+	defaults := config.Default()
 	if action == "start" {
 		defaults.SocksBind = "127.0.0.1:1080"
 		defaults.HTTPBind = "127.0.0.1:1081"
@@ -239,7 +239,7 @@ func loadCommandOptions(args []string, environ func() []string, action string) (
 		return startupOptions{}, flags, err
 	}
 
-	var cfg configs.Config
+	var cfg config.Config
 	if err := k.Unmarshal("", &cfg); err != nil {
 		return startupOptions{}, flags, fmt.Errorf("decode merged configuration: %w", err)
 	}

@@ -7,20 +7,20 @@ import (
 	"runtime"
 
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/configs"
-	"github.com/hazicy/sangfor-connect/dial"
+	"github.com/hazicy/sangfor-connect/internal/config"
+	"github.com/hazicy/sangfor-connect/internal/dial"
 	"github.com/hazicy/sangfor-connect/internal/hook"
-	"github.com/hazicy/sangfor-connect/log"
-	"github.com/hazicy/sangfor-connect/resolve"
-	"github.com/hazicy/sangfor-connect/service"
-	"github.com/hazicy/sangfor-connect/stack"
-	"github.com/hazicy/sangfor-connect/stack/gvisor"
-	"github.com/hazicy/sangfor-connect/stack/tcptunnel"
-	"github.com/hazicy/sangfor-connect/stack/tun"
+	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/resolve"
+	"github.com/hazicy/sangfor-connect/internal/service"
+	"github.com/hazicy/sangfor-connect/internal/stack"
+	"github.com/hazicy/sangfor-connect/internal/stack/gvisor"
+	"github.com/hazicy/sangfor-connect/internal/stack/tcptunnel"
+	"github.com/hazicy/sangfor-connect/internal/stack/tun"
 	"go4.org/netipx"
 )
 
-func startNetwork(shutdown context.Context, conf configs.Config, provider Provider, vpnClient client.Client, direct client.DialContextFunc, fail func(error)) error {
+func startNetwork(shutdown context.Context, conf config.Config, provider Provider, vpnClient client.Client, direct client.DialContextFunc, fail func(error)) error {
 	ipResources, err := vpnClient.IPResources()
 	if err != nil && !conf.DisableServerConfig {
 		log.Warn("No IP resources")
@@ -134,7 +134,7 @@ func startNetwork(shutdown context.Context, conf configs.Config, provider Provid
 	return nil
 }
 
-func newStack(conf configs.Config, provider Provider, vpnClient client.Client, ipResources []client.IPResource, ipSet *netipx.IPSet) (stack.Runtime, error) {
+func newStack(conf config.Config, provider Provider, vpnClient client.Client, ipResources []client.IPResource, ipSet *netipx.IPSet) (stack.Runtime, error) {
 	if conf.TCPTunnelMode {
 		return tcptunnel.NewStack(vpnClient)
 	}
@@ -166,7 +166,7 @@ func newStack(conf configs.Config, provider Provider, vpnClient client.Client, i
 	return vpnTUNStack, nil
 }
 
-func startProxies(conf configs.Config, vpnDialer *dial.Dialer, vpnResolver *resolve.Resolver, vpnStack stack.Stack, fail func(error)) error {
+func startProxies(conf config.Config, vpnDialer *dial.Dialer, vpnResolver *resolve.Resolver, vpnStack stack.Stack, fail func(error)) error {
 	var err error
 	if conf.SocksBind != "" {
 		l, err := net.Listen("tcp", conf.SocksBind)
@@ -203,7 +203,7 @@ func startProxies(conf configs.Config, vpnDialer *dial.Dialer, vpnResolver *reso
 	return nil
 }
 
-func dnsServers(conf configs.Config, vpnClient client.Client) (string, string, bool) {
+func dnsServers(conf config.Config, vpnClient client.Client) (string, string, bool) {
 	useRemoteDNS := !conf.DisableRemoteDNS
 	remoteDNSServer := conf.RemoteDNSServer
 

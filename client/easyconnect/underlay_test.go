@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/underlay"
+	"github.com/hazicy/sangfor-connect/internal/underlay"
 )
 
 func TestInjectedUnderlayUsesManualInterfaceForHTTP(t *testing.T) {

@@ -9,7 +9,7 @@ import (
 	"net/http/cookiejar"
 	"strings"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 // Logout ends a saved session without starting an interactive login.

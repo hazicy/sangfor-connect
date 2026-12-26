@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 func (s *Session) ServerVersionInfo() ([]byte, error) {

@@ -6,7 +6,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/knadh/koanf/v2"
 	"github.com/spf13/pflag"
 )
@@ -65,7 +65,7 @@ func applyCollectionValues(k *koanf.Koanf, values collectionValues) error {
 	tcp := values[collectionTCPPortForwarding]
 	udp := values[collectionUDPPortForwarding]
 	if tcp.Set || udp.Set {
-		var entries []configs.SinglePortForwarding
+		var entries []config.SinglePortForwarding
 		for _, item := range []struct {
 			value   collectionValue
 			network string
@@ -105,17 +105,17 @@ func applyCollectionValues(k *koanf.Koanf, values collectionValues) error {
 	return nil
 }
 
-func parsePortForwarding(network, value string) ([]configs.SinglePortForwarding, error) {
+func parsePortForwarding(network, value string) ([]config.SinglePortForwarding, error) {
 	if value == "" {
 		return nil, nil
 	}
-	var entries []configs.SinglePortForwarding
+	var entries []config.SinglePortForwarding
 	for _, forwarding := range strings.Split(value, ",") {
 		addresses := strings.SplitN(forwarding, "-", 2)
 		if len(addresses) != 2 || addresses[0] == "" || addresses[1] == "" {
 			return nil, fmt.Errorf("sconnect: wrong %s port forwarding format", network)
 		}
-		entries = append(entries, configs.SinglePortForwarding{
+		entries = append(entries, config.SinglePortForwarding{
 			NetworkType:   network,
 			BindAddress:   addresses[0],
 			RemoteAddress: addresses[1],
@@ -124,17 +124,17 @@ func parsePortForwarding(network, value string) ([]configs.SinglePortForwarding,
 	return entries, nil
 }
 
-func parseCustomDNS(value string) ([]configs.SingleCustomDNS, error) {
+func parseCustomDNS(value string) ([]config.SingleCustomDNS, error) {
 	if value == "" {
 		return nil, nil
 	}
-	var entries []configs.SingleCustomDNS
+	var entries []config.SingleCustomDNS
 	for _, entry := range strings.Split(value, ",") {
 		parts := strings.SplitN(entry, ":", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
 			return nil, errors.New("sconnect: wrong custom dns format")
 		}
-		entries = append(entries, configs.SingleCustomDNS{HostName: parts[0], IP: parts[1]})
+		entries = append(entries, config.SingleCustomDNS{HostName: parts[0], IP: parts[1]})
 	}
 	return entries, nil
 }

@@ -17,7 +17,7 @@ import (
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/internal/hardid"
 	"github.com/hazicy/sangfor-connect/internal/hook"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 	"go4.org/netipx"
 )
 

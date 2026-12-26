@@ -4,7 +4,7 @@ import (
 	"context"
 	"sync"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 type TerminalFunc func(ctx context.Context) error

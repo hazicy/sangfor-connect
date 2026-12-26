@@ -10,12 +10,12 @@ import (
 	"os"
 
 	"github.com/hazicy/sangfor-connect/client/atrust"
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/app"
 	"github.com/spf13/pflag"
 )
 
-func zjuServerWorkaround(cfg *configs.Config) {
+func zjuServerWorkaround(cfg *config.Config) {
 	if cfg.Protocol == "atrust" && cfg.ServerAddress == "rvpn.zju.edu.cn" {
 		fmt.Fprintln(os.Stderr, "sconnect: switched default aTrust server address to vpn.zju.edu.cn")
 		cfg.ServerAddress = "vpn.zju.edu.cn"
@@ -25,7 +25,7 @@ func zjuServerWorkaround(cfg *configs.Config) {
 	}
 }
 
-func validateConfig(cfg configs.Config) error {
+func validateConfig(cfg config.Config) error {
 	if cfg.Protocol != "easyconnect" && cfg.Protocol != "atrust" {
 		return fmt.Errorf("unsupported VPN protocol: %s", cfg.Protocol)
 	}
@@ -59,7 +59,7 @@ func validateConfig(cfg configs.Config) error {
 	return nil
 }
 
-func validateConnectConfig(cfg configs.Config) error {
+func validateConnectConfig(cfg config.Config) error {
 	if cfg.Protocol == "easyconnect" {
 		if (cfg.Username == "" || cfg.Password == "") && cfg.TwfID == "" {
 			return errors.New("sconnect: missing required credentials (provide --username/--password or --twf-id)")

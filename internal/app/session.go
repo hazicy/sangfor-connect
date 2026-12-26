@@ -14,9 +14,9 @@ import (
 	"strings"
 
 	"github.com/hazicy/sangfor-connect/client/atrust/auth"
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/session"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 // SessionHandle wraps a persisted session store for a specific protocol.
@@ -44,12 +44,12 @@ func SessionDirectory(protocol string) (string, error) {
 }
 
 // ProfilePath computes the deterministic session file path for cfg.
-func ProfilePath(dir string, cfg configs.Config) string {
+func ProfilePath(dir string, cfg config.Config) string {
 	return session.ProfilePath(dir, strings.ToLower(cfg.ServerAddress), strconv.Itoa(cfg.ServerPort), cfg.LoginDomain, cfg.Username, cfg.Phone)
 }
 
 // OpenSession opens and validates a session store for cfg.
-func OpenSession(dir string, cfg configs.Config) (*SessionHandle, error) {
+func OpenSession(dir string, cfg config.Config) (*SessionHandle, error) {
 	store, err := session.Open(dir, cfg.ClientDataFile, ProfilePath(dir, cfg))
 	if err != nil {
 		return nil, err
@@ -82,7 +82,7 @@ func OpenSession(dir string, cfg configs.Config) (*SessionHandle, error) {
 
 // HasRecoverableATrustSession reports whether a saved aTrust session file for
 // cfg exists and contains non-empty cookies that can be reused without a password.
-func HasRecoverableATrustSession(cfg configs.Config) bool {
+func HasRecoverableATrustSession(cfg config.Config) bool {
 	if cfg.Protocol != "atrust" {
 		return false
 	}
@@ -106,7 +106,7 @@ func HasRecoverableATrustSession(cfg configs.Config) bool {
 }
 
 // SavedSessionPath locates the saved session file for cfg.
-func SavedSessionPath(dir string, cfg configs.Config) (string, error) {
+func SavedSessionPath(dir string, cfg config.Config) (string, error) {
 	if cfg.ClientDataFile != "" {
 		return cfg.ClientDataFile, nil
 	}
@@ -121,7 +121,7 @@ func SavedSessionPath(dir string, cfg configs.Config) (string, error) {
 }
 
 // SaveEasyConnect persists an EasyConnect gateway session ID.
-func (h *SessionHandle) SaveEasyConnect(cfg configs.Config, sessionID string) error {
+func (h *SessionHandle) SaveEasyConnect(cfg config.Config, sessionID string) error {
 	if sessionID == "" {
 		return errors.New("cannot save an empty gateway session")
 	}
@@ -140,7 +140,7 @@ func (h *SessionHandle) SaveEasyConnect(cfg configs.Config, sessionID string) er
 
 // Finish logs out or retains the session on shutdown.
 // Must be called only after Client.Close has joined any background workers.
-func (h *SessionHandle) Finish(cfg configs.Config) bool {
+func (h *SessionHandle) Finish(cfg config.Config) bool {
 	if h == nil || !h.Saved() {
 		return true
 	}
@@ -158,7 +158,7 @@ func (h *SessionHandle) Finish(cfg configs.Config) bool {
 }
 
 // StopResult formats the human-readable background stop status.
-func (h *SessionHandle) StopResult(cfg configs.Config, ok bool) string {
+func (h *SessionHandle) StopResult(cfg config.Config, ok bool) string {
 	switch {
 	case !ok:
 		return fmt.Sprintf("error: proxy stopped, but %s logout is unconfirmed (run \"sconnect logout\" to retry).", cfg.Protocol)
@@ -172,7 +172,7 @@ func (h *SessionHandle) StopResult(cfg configs.Config, ok bool) string {
 }
 
 // SessionGateway extracts and validates the gateway host/port from saved aTrust cookies.
-func SessionGateway(cfg configs.Config, data auth.ClientAuthData) (string, int, error) {
+func SessionGateway(cfg config.Config, data auth.ClientAuthData) (string, int, error) {
 	for _, c := range data.Cookies {
 		if c.Name != "sid" || c.Value == "" {
 			continue
@@ -197,7 +197,7 @@ func SessionGateway(cfg configs.Config, data auth.ClientAuthData) (string, int, 
 }
 
 // LogoutFile logs out the saved session file for cfg.Protocol.
-func LogoutFile(cfg configs.Config, path string, expected []byte) error {
+func LogoutFile(cfg config.Config, path string, expected []byte) error {
 	provider, err := GetProvider(cfg.Protocol)
 	if err != nil {
 		// Default to aTrust when protocol is unset in legacy tests.

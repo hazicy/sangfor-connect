@@ -9,11 +9,11 @@ import (
 
 	"github.com/containers/winquit/pkg/winquit"
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/internal/keylog"
-	"github.com/hazicy/sangfor-connect/log"
-	"github.com/hazicy/sangfor-connect/underlay"
+	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/underlay"
 )
 
 // Hooks connects the app runner to CLI/daemon lifecycle callbacks.
@@ -27,7 +27,7 @@ type Hooks struct {
 
 // Run starts the VPN client, network stack, and local proxy services, blocking
 // until shutdown. It returns the desired process exit code.
-func Run(conf configs.Config, hooks Hooks) (code int) {
+func Run(conf config.Config, hooks Hooks) (code int) {
 	log.Init()
 	log.Infof("Starting sconnect %s", hooks.Version)
 	if conf.DebugDump {

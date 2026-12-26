@@ -4,7 +4,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 var heartbeatAlertOnce sync.Once

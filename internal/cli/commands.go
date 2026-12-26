@@ -12,11 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/app"
 	"github.com/hazicy/sangfor-connect/internal/daemon"
 	"github.com/hazicy/sangfor-connect/internal/session"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 )
@@ -231,7 +231,7 @@ func savedProfileProtocol(path string) string {
 	return p.Protocol
 }
 
-func applyProfile(path string, cfg *configs.Config) error {
+func applyProfile(path string, cfg *config.Config) error {
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
 		return errors.New("no saved VPN profile found; run \"sconnect configure --server <host> --username <user>\" first, or pass --server / --config")

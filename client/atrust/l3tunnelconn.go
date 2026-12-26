@@ -14,7 +14,7 @@ import (
 	"time"
 
 	"github.com/hazicy/sangfor-connect/internal/tcpip"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 const (

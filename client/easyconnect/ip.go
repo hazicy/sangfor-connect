@@ -6,7 +6,7 @@ import (
 	"runtime"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 func (c *Client) requestIP() error {

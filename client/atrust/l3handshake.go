@@ -7,7 +7,7 @@ import (
 	"io"
 	"net"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 func (c *l3TunnelConn) authTunnel() error {

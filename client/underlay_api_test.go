@@ -8,7 +8,7 @@ import (
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/client/atrust"
 	"github.com/hazicy/sangfor-connect/client/easyconnect"
-	"github.com/hazicy/sangfor-connect/underlay"
+	"github.com/hazicy/sangfor-connect/internal/underlay"
 )
 
 type externalUnderlay struct{}

@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client/atrust/auth"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 func (c *Client) sessionSID() (string, error) {

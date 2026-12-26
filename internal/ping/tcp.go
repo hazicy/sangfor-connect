@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 // TCPing ...

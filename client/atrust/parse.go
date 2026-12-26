@@ -8,7 +8,7 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 	"go4.org/netipx"
 	"net/netip"
 )

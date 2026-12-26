@@ -9,7 +9,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 	tls "github.com/refraction-networking/utls"
 )
 

@@ -3,7 +3,7 @@ package hook
 import (
 	"os"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 func CheckTUN() error {

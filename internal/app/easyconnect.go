@@ -14,16 +14,16 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	easyconnectclient "github.com/hazicy/sangfor-connect/client/easyconnect"
-	"github.com/hazicy/sangfor-connect/configs"
-	"github.com/hazicy/sangfor-connect/log"
-	"github.com/hazicy/sangfor-connect/underlay"
+	"github.com/hazicy/sangfor-connect/internal/config"
+	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/underlay"
 	"go4.org/netipx"
 	"golang.org/x/crypto/pkcs12"
 )
 
 type easyConnectProvider struct{}
 
-func (easyConnectProvider) EnrichResources(cfg configs.Config, ipResources []client.IPResource, ipSet *netipx.IPSet, domainResources client.DomainResources) ([]client.IPResource, *netipx.IPSet, client.DomainResources) {
+func (easyConnectProvider) EnrichResources(cfg config.Config, ipResources []client.IPResource, ipSet *netipx.IPSet, domainResources client.DomainResources) ([]client.IPResource, *netipx.IPSet, client.DomainResources) {
 	if !cfg.DisableZJUConfig {
 		if domainResources == nil {
 			domainResources = make(client.DomainResources)
@@ -65,14 +65,14 @@ func (easyConnectProvider) EnrichResources(cfg configs.Config, ipResources []cli
 	return ipResources, ipSet, domainResources
 }
 
-func (easyConnectProvider) DefaultTUNRoutes(cfg configs.Config) []string {
+func (easyConnectProvider) DefaultTUNRoutes(cfg config.Config) []string {
 	if !cfg.DisableZJUConfig {
 		return []string{"10.0.0.0/8"}
 	}
 	return nil
 }
 
-func (easyConnectProvider) Connect(ctx context.Context, cfg *configs.Config, deps ConnectDeps) (client.Client, *SessionHandle, error) {
+func (easyConnectProvider) Connect(ctx context.Context, cfg *config.Config, deps ConnectDeps) (client.Client, *SessionHandle, error) {
 	tlsCert := tls.Certificate{}
 	if cfg.CertFile != "" {
 		p12Data, err := os.ReadFile(cfg.CertFile)
@@ -143,7 +143,7 @@ func (easyConnectProvider) Connect(ctx context.Context, cfg *configs.Config, dep
 	return ecClient, handle, nil
 }
 
-func (easyConnectProvider) Logout(_ configs.Config, path string, expected []byte) error {
+func (easyConnectProvider) Logout(_ config.Config, path string, expected []byte) error {
 	return LogoutEasyConnectFile(path, expected, func(data EasyConnectSessionData) error {
 		dialer, err := underlay.New(underlay.Options{
 			InterfaceName:  data.BindInterface,

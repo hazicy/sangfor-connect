@@ -16,7 +16,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"golang.org/x/sys/unix"
 )
 
@@ -108,7 +108,7 @@ func registerAgent(domain, target, path, plist string) error {
 }
 
 // Launch starts the background proxy worker.
-func Launch(dir string, cfg configs.Config) error {
+func Launch(dir string, cfg config.Config) error {
 	return LaunchWorker(dir, cfg, func(exe, socket string, out *os.File, listener *net.UnixListener) error {
 		args := []string{exe, "_background", socket}
 		if runtime.GOOS == "darwin" {
@@ -129,7 +129,7 @@ func Launch(dir string, cfg configs.Config) error {
 }
 
 // LaunchWorker coordinates locking, socket handoff, and startup readiness with a custom launcher.
-func LaunchWorker(dir string, cfg configs.Config, launch WorkerLauncher) error {
+func LaunchWorker(dir string, cfg config.Config, launch WorkerLauncher) error {
 	guard, err := takeLock(dir, "start.lock")
 	if errors.Is(err, unix.EWOULDBLOCK) {
 		return errors.New("another background start is in progress")
@@ -209,40 +209,40 @@ func DetachWorker(args []string, out *os.File, listener *net.UnixListener) error
 }
 
 // Initialize connects a spawned worker to its launcher socket and returns the received config.
-func Initialize(args []string) (configs.Config, error) {
+func Initialize(args []string) (config.Config, error) {
 	if len(args) != 1 {
-		return configs.Config{}, errors.New("invalid worker arguments")
+		return config.Config{}, errors.New("invalid worker arguments")
 	}
 	conn, err := net.DialTimeout("unix", args[0], 5*time.Second)
 	if err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Minute))
 	var options workerConfig
 	if err = json.NewDecoder(conn).Decode(&options); err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	if err = os.Chdir(options.Cwd); err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	lock, err := takeLock(options.Dir, "background.lock")
 	if err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	tmp, err := os.MkdirTemp("/tmp", "sconnect-worker-")
 	if err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	path := filepath.Join(tmp, "control")
 	listener, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	if err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	if err = lock.Truncate(0); err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	if _, err = lock.WriteString(path); err != nil {
-		return configs.Config{}, err
+		return config.Config{}, err
 	}
 	startBackgroundWorker(lock, conn, listener, options.Config, "", func() {
 		_ = os.RemoveAll(tmp)

@@ -16,13 +16,13 @@ import (
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 )
 
 const envPrefix = "SCONNECT_"
 
 type workerConfig struct {
-	Config   configs.Config
+	Config   config.Config
 	Cwd, Dir string
 }
 
@@ -32,7 +32,7 @@ type startupEvent struct {
 	PID    int
 }
 
-func awaitReady(conn net.Conn, logPath string, cfg configs.Config) error {
+func awaitReady(conn net.Conn, logPath string, cfg config.Config) error {
 	decoder := json.NewDecoder(conn)
 	input := bufio.NewReader(os.Stdin)
 	for {
@@ -105,7 +105,7 @@ type backgroundWorker struct {
 	tunnelStatus func() string
 }
 
-func startBackgroundWorker(lock *os.File, conn net.Conn, listener net.Listener, cfg configs.Config, token string, cleanup func()) {
+func startBackgroundWorker(lock *os.File, conn net.Conn, listener net.Listener, cfg config.Config, token string, cleanup func()) {
 	worker = &backgroundWorker{
 		lock:     lock,
 		listener: listener,

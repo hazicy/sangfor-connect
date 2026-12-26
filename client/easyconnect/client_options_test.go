@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
-	"github.com/hazicy/sangfor-connect/underlay"
+	"github.com/hazicy/sangfor-connect/internal/underlay"
 )
 
 func TestNewClientMapsOptions(t *testing.T) {

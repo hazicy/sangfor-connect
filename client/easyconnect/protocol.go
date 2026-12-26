@@ -7,7 +7,7 @@ import (
 	"fmt"
 	"io"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 	"github.com/refraction-networking/utls"
 )
 

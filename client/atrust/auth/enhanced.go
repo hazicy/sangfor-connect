@@ -7,7 +7,7 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/log"
 )
 
 var enhancedAuthServices = map[string]struct{}{

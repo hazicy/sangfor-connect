@@ -13,7 +13,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/app"
 	"github.com/hazicy/sangfor-connect/internal/daemon"
 )
@@ -85,7 +85,7 @@ func testLifecycle(t *testing.T, launchd bool) {
 	}
 	// Reuse the same registered agent after the launcher exits.
 	for _, fail := range []bool{false, true} {
-		cfg := configs.Default()
+		cfg := config.Default()
 		cfg.ServerAddress = "gateway.example"
 		cfg.Protocol = "atrust"
 		cfg.Password = "only-through-socket"
@@ -156,7 +156,7 @@ func TestBackgroundProfile(t *testing.T) {
 	if err != nil || st.Mode().Perm() != 0600 {
 		t.Fatal("expected private profile", err)
 	}
-	cfg := configs.Default()
+	cfg := config.Default()
 	if err := applyProfile(path, &cfg); err != nil {
 		t.Fatal(err)
 	}

@@ -17,7 +17,7 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
-	"github.com/hazicy/sangfor-connect/resolve"
+	"github.com/hazicy/sangfor-connect/internal/resolve"
 )
 
 func TestTCPTunnelReadDecodesDownstreamFramesAcrossBufferSizes(t *testing.T) {

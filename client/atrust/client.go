@@ -20,8 +20,8 @@ import (
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
 	"github.com/hazicy/sangfor-connect/internal/keylog"
-	"github.com/hazicy/sangfor-connect/log"
-	"github.com/hazicy/sangfor-connect/underlay"
+	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/underlay"
 	"go4.org/netipx"
 )
 

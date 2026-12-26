@@ -13,7 +13,7 @@ import (
 	"testing"
 
 	"github.com/hazicy/sangfor-connect/client/atrust/auth"
-	"github.com/hazicy/sangfor-connect/configs"
+	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/app"
 )
 
@@ -70,7 +70,7 @@ func TestSessionRecovery(t *testing.T) {
 		}
 	}))
 	defer server.Close()
-	cfg := configs.Default()
+	cfg := config.Default()
 	cfg.Protocol = "atrust"
 	cfg.Username = "user"
 	data := auth.ClientAuthData{DeviceID: "device", Cookies: []auth.Cookie{{Host: strings.TrimPrefix(server.URL, "https://"), Scheme: "https", Name: "sid", Value: "initial"}}}
@@ -124,7 +124,7 @@ func TestSessionRecovery(t *testing.T) {
 
 func TestSessionProfiles(t *testing.T) {
 	dir := t.TempDir()
-	cfg := configs.Default()
+	cfg := config.Default()
 	cfg.ServerAddress = "vpn.example"
 	cfg.Username = "one"
 	path := app.ProfilePath(dir, cfg)
@@ -140,7 +140,7 @@ func TestSessionProfiles(t *testing.T) {
 	if err := cache.Save([]byte(`{"device_id":"device"}`)); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := app.SavedSessionPath(dir, configs.Default()); err != nil || got != cfg.ClientDataFile {
+	if got, err := app.SavedSessionPath(dir, config.Default()); err != nil || got != cfg.ClientDataFile {
 		t.Fatal("custom session lookup", got, err)
 	}
 	if err := os.WriteFile(cache.Path(), []byte("{}"), 0600); err != nil {

@@ -9,20 +9,20 @@ import (
 	"github.com/hazicy/sangfor-connect/client"
 	atrustclient "github.com/hazicy/sangfor-connect/client/atrust"
 	"github.com/hazicy/sangfor-connect/client/atrust/auth"
-	"github.com/hazicy/sangfor-connect/configs"
-	"github.com/hazicy/sangfor-connect/log"
+	"github.com/hazicy/sangfor-connect/internal/config"
+	"github.com/hazicy/sangfor-connect/internal/log"
 	"go4.org/netipx"
 )
 
 type aTrustProvider struct{}
 
-func (aTrustProvider) EnrichResources(_ configs.Config, ipResources []client.IPResource, ipSet *netipx.IPSet, domainResources client.DomainResources) ([]client.IPResource, *netipx.IPSet, client.DomainResources) {
+func (aTrustProvider) EnrichResources(_ config.Config, ipResources []client.IPResource, ipSet *netipx.IPSet, domainResources client.DomainResources) ([]client.IPResource, *netipx.IPSet, client.DomainResources) {
 	return ipResources, ipSet, domainResources
 }
 
-func (aTrustProvider) DefaultTUNRoutes(_ configs.Config) []string { return nil }
+func (aTrustProvider) DefaultTUNRoutes(_ config.Config) []string { return nil }
 
-func (aTrustProvider) Connect(ctx context.Context, cfg *configs.Config, deps ConnectDeps) (client.Client, *SessionHandle, error) {
+func (aTrustProvider) Connect(ctx context.Context, cfg *config.Config, deps ConnectDeps) (client.Client, *SessionHandle, error) {
 	var resourceData []byte
 	if cfg.ResourceFile != "" {
 		var err error
@@ -92,7 +92,7 @@ func (aTrustProvider) Connect(ctx context.Context, cfg *configs.Config, deps Con
 	return atClient, handle, nil
 }
 
-func (aTrustProvider) Logout(cfg configs.Config, path string, expected []byte) error {
+func (aTrustProvider) Logout(cfg config.Config, path string, expected []byte) error {
 	return LogoutMatchingATrustSession(path, expected, func(data auth.ClientAuthData, save func([]auth.Cookie) error) error {
 		host, port, err := SessionGateway(cfg, data)
 		if err != nil {
