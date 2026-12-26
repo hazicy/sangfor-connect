@@ -481,6 +481,12 @@ func TestTunnelRecoversFromReadAndHeartbeatFailures(t *testing.T) {
 }
 
 func TestTunnelRecoversFromDataWriteFailure(t *testing.T) {
+	for _, failure := range []error{net.ErrClosed, &net.OpError{Op: "write", Net: "tcp", Err: context.DeadlineExceeded}, io.ErrShortWrite} {
+		t.Run(failure.Error(), func(t *testing.T) { testDataWriteRecovery(t, failure) })
+	}
+}
+
+func testDataWriteRecovery(t *testing.T, failure error) {
 	client := newSessionTestClient()
 	client.BestNodes = map[string]string{"group": "node:443"}
 	manager := newConntrackMgr()
@@ -497,7 +503,7 @@ func TestTunnelRecoversFromDataWriteFailure(t *testing.T) {
 		incoming:       make(chan []byte),
 		closeCh:        make(chan struct{}),
 		conntrackMgr:   manager,
-		writeFrameHook: func([]byte) error { return net.ErrClosed },
+		writeFrameHook: func([]byte) error { return failure },
 	}
 	tunnel := &L3Tunnel{
 		client:            client,
@@ -782,7 +788,11 @@ func TestSuccessfulWritesWithoutRepliesCloseTunnel(t *testing.T) {
 }
 
 func TestFailedCommandWriteDoesNotSetHeartbeatActivity(t *testing.T) {
-	conn := &l3TunnelConn{writeFrameHook: func([]byte) error { return io.ErrClosedPipe }}
+	conn := &l3TunnelConn{
+		tlsConn:        tls.Client(&trackingNetConn{closed: make(chan struct{})}, &tls.Config{}),
+		closeCh:        make(chan struct{}),
+		writeFrameHook: func([]byte) error { return io.ErrClosedPipe },
+	}
 	if err := conn.writeFrame([]byte{l3Version, cmdDataReq}); !errors.Is(err, io.ErrClosedPipe) {
 		t.Fatalf("writeFrame() error = %v, want closed pipe", err)
 	}

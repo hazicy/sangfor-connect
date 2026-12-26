@@ -3,6 +3,7 @@ package atrust
 import (
 	"context"
 	"io"
+	"maps"
 	"strconv"
 	"strings"
 	"time"
@@ -150,8 +151,16 @@ func (c *Client) updateBestNodes(ctx context.Context) {
 	if ctx.Err() != nil || len(bestNodes) == 0 {
 		return
 	}
+	c.applyNodeProbes(bestNodes)
+}
+
+// A missing result means the probe failed, not that a group's route was removed.
+func (c *Client) applyNodeProbes(results map[string]string) {
 	c.BestNodesRWMutex.Lock()
 	previous := c.BestNodes
+	bestNodes := make(map[string]string, len(previous))
+	maps.Copy(bestNodes, previous)
+	maps.Copy(bestNodes, results)
 	c.BestNodes = bestNodes
 	c.BestNodesRWMutex.Unlock()
 

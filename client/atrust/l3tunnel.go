@@ -3,6 +3,7 @@ package atrust
 import (
 	"context"
 	"crypto/tls"
+	"errors"
 	"fmt"
 	"net"
 	"sync"
@@ -12,6 +13,8 @@ import (
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
 	"github.com/hazicy/sangfor-connect/log"
 )
+
+var errNodeChanged = errors.New("node changed during dial")
 
 type L3Tunnel struct {
 	client *Client
@@ -179,21 +182,41 @@ func (t *L3Tunnel) waitConnectCall(call *l3TunnelConnectCall) (*l3TunnelConn, er
 	}
 }
 
-func (t *L3Tunnel) connectConn(nodeGroupID string) (*l3TunnelConn, error) {
+func (t *L3Tunnel) connectConn(nodeGroupID string, call *l3TunnelConnectCall) error {
 	t.client.BestNodesRWMutex.RLock()
 	addr := nodeAddress(t.client.BestNodes, nodeGroupID, t.client.MajorNodeGroup)
 	t.client.BestNodesRWMutex.RUnlock()
 	if addr == "" {
-		return nil, fmt.Errorf("no available node for group %s", nodeGroupID)
+		return fmt.Errorf("no available node for group %s", nodeGroupID)
 	}
-
 	ctx, cancel := context.WithTimeout(t.client.lifecycleCtx, 10*time.Second)
 	defer cancel()
-	conntrackMgr, err := t.getConntrackMgr(nodeGroupID)
+	mgr, err := t.getConntrackMgr(nodeGroupID)
 	if err != nil {
-		return nil, err
+		return err
 	}
-	return t.connect(ctx, addr, conntrackMgr)
+	conn, err := t.connect(ctx, addr, mgr)
+	if err != nil {
+		return err
+	}
+
+	// Keep selection stable between validation and publication, never during dialing.
+	t.client.BestNodesRWMutex.RLock()
+	if addr != nodeAddress(t.client.BestNodes, nodeGroupID, t.client.MajorNodeGroup) {
+		t.client.BestNodesRWMutex.RUnlock()
+		_ = conn.Close()
+		return errNodeChanged
+	}
+	defer t.client.BestNodesRWMutex.RUnlock()
+	// Applying the initial virtual IP may call into the network stack.
+	// Do not hold connsMu across that callback.
+	select {
+	case <-t.closeCh:
+	default:
+		conn.start()
+	}
+	t.finishConnect(nodeGroupID, call, conn, nil)
+	return nil
 }
 
 func (t *L3Tunnel) getConntrackMgr(nodeGroupID string) (*conntrackMgr, error) {
@@ -323,8 +346,9 @@ func (t *L3Tunnel) connectWithRetry(nodeGroupID string, call *l3TunnelConnectCal
 	if interval <= 0 {
 		interval = defaultReconnectInterval
 	}
-	for attempt := 0; ; attempt++ {
-		if !immediate || attempt > 0 {
+	failures := 0
+	for {
+		if !immediate {
 			timer := time.NewTimer(interval)
 			select {
 			case <-timer.C:
@@ -336,15 +360,21 @@ func (t *L3Tunnel) connectWithRetry(nodeGroupID string, call *l3TunnelConnectCal
 				return
 			}
 		}
-		conn, err := t.connectConn(nodeGroupID)
+		err := t.connectConn(nodeGroupID, call)
 		if err == nil {
-			t.finishConnect(nodeGroupID, call, conn, nil)
 			return
 		}
-		if attempt+1 >= 2 {
+		immediate = false
+		if err == errNodeChanged {
+			failures = 0
+			signalChange(call.wake)
+			continue
+		}
+		failures++
+		if failures >= 2 {
 			signalChange(t.client.probeNodes)
 		}
-		log.DebugPrintf("l3-tunnel connect attempt %d failed for group %s: %v", attempt+1, nodeGroupID, err)
+		log.DebugPrintf("l3-tunnel connect attempt %d failed for group %s: %v", failures, nodeGroupID, err)
 	}
 }
 

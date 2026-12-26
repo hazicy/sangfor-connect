@@ -185,3 +185,58 @@ func TestNodeProbeCooldownAndPeriodicSchedule(t *testing.T) {
 		check(3)
 	})
 }
+
+func TestNodeSwitchDuringDial(t *testing.T) {
+	c := newSessionTestClient()
+	defer c.Close()
+	c.BestNodes = map[string]string{"major": "old"}
+	c.MajorNodeGroup = "major"
+	tunnel := &L3Tunnel{client: c, conns: make(map[string]*l3TunnelConn), closeCh: make(chan struct{}), reconnectInterval: time.Hour}
+	c.l3Tunnel = tunnel
+	var stale *l3TunnelConn
+	var activated []string
+	tunnel.connect = func(_ context.Context, addr string, m *conntrackMgr) (*l3TunnelConn, error) {
+		conn := &l3TunnelConn{addr: addr, conntrackMgr: m, closeCh: make(chan struct{}),
+			tlsConn: tls.Client(&trackingNetConn{closed: make(chan struct{})}, &tls.Config{})}
+		conn.initialVIP = []net.IP{net.IPv4(10, 0, 0, 1)}
+		conn.onVIP = func([]net.IP) { activated = append(activated, addr) }
+		if addr == "old" {
+			stale = conn
+			c.applyNodeProbes(map[string]string{"major": "new"})
+		}
+		return conn, nil
+	}
+	conn, err := tunnel.getConn("fallback")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if conn.addr != "new" {
+		t.Fatalf("published stale node %q", conn.addr)
+	}
+	select {
+	case <-stale.closeCh:
+		if len(activated) != 1 || activated[0] != "new" {
+			t.Fatalf("activated nodes: %v", activated)
+		}
+	default:
+		t.Fatal("stale connection not closed")
+	}
+}
+
+func TestPartialProbeKeepsHealthyGroup(t *testing.T) {
+	c := newSessionTestClient()
+	defer c.Close()
+	c.MajorNodeGroup = "major"
+	previous := map[string]string{"major": "old", "other": "healthy"}
+	c.BestNodes = previous
+	healthy := &l3TunnelConn{addr: "healthy", closeCh: make(chan struct{}),
+		tlsConn: tls.Client(&trackingNetConn{closed: make(chan struct{})}, &tls.Config{})}
+	c.l3Tunnel = &L3Tunnel{client: c, conns: map[string]*l3TunnelConn{"other": healthy}, closeCh: make(chan struct{})}
+	c.applyNodeProbes(map[string]string{"major": "new"})
+	if c.BestNodes["major"] != "new" || c.BestNodes["other"] != "healthy" || previous["major"] != "old" {
+		t.Fatalf("old=%v new=%v", previous, c.BestNodes)
+	}
+	if c.l3Tunnel.conns["other"] != healthy {
+		t.Fatal("missing probe result evicted healthy tunnel")
+	}
+}

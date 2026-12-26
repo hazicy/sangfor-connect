@@ -91,6 +91,7 @@ type l3TunnelConn struct {
 	signKey            []byte
 	info               clientInfo
 	onVIP              func([]net.IP)
+	initialVIP         []net.IP
 	heartbeatInterval  time.Duration
 	heartbeatMissLimit int32
 	heartbeatMisses    int32
@@ -220,10 +221,19 @@ func newL3TunnelConn(ctx context.Context, dialTLS func(context.Context, string, 
 		return nil, err
 	}
 
-	go c.authLoop()
-	go c.readLoop()
-	go c.heartbeatLoop()
 	return c, nil
+}
+
+// Start only after the selected node has been revalidated.
+func (c *l3TunnelConn) start() {
+	if len(c.initialVIP) > 0 && c.onVIP != nil {
+		c.onVIP(c.initialVIP)
+	}
+	if c.reader != nil {
+		go c.authLoop()
+		go c.readLoop()
+		go c.heartbeatLoop()
+	}
 }
 
 func (c *l3TunnelConn) withContextDeadline(ctx context.Context, operation func() error) error {
@@ -651,22 +661,19 @@ func (c *l3TunnelConn) completeAuthentication(authID uint64, token string, authE
 }
 
 func (c *l3TunnelConn) writeFrame(data []byte) error {
+	var err error
 	if c.writeFrameHook != nil {
-		err := c.writeFrameHook(data)
-		if err == nil {
-			c.heartbeatActivity.Or(heartbeatWrite)
-		}
-		return err
+		err = c.writeFrameHook(data)
+	} else {
+		c.writeMu.Lock()
+		defer c.writeMu.Unlock()
+		logFrame("send", data)
+		err = writeTunnelFrame(c.tlsConn, data, tunnelIOTimeout)
 	}
-	c.writeMu.Lock()
-	defer c.writeMu.Unlock()
-	logFrame("send", data)
-	// Authentication has its own context deadline. Bound every later frame,
-	// including heartbeats, so a stalled write cannot block the health check.
-	err := writeTunnelFrame(c.tlsConn, data, tunnelIOTimeout)
 	if err != nil {
 		_ = c.closeWithReason("write: " + err.Error())
-		return err
+		// Any failed frame invalidates the stream. Keep the cause for diagnostics.
+		return fmt.Errorf("%w: %w", net.ErrClosed, err)
 	}
 	c.heartbeatActivity.Or(heartbeatWrite)
 	return nil
@@ -1019,10 +1026,7 @@ func (c *l3TunnelConn) authTunnel() error {
 	}
 	log.DebugPrintf("l3-tunnel recv tunnel vip data len=%d", len(vipData))
 	log.DebugDumpHex(vipData)
-	ips := parseVirtualIPData(vipData)
-	if len(ips) > 0 && c.onVIP != nil {
-		c.onVIP(ips)
-	}
+	c.initialVIP = parseVirtualIPData(vipData)
 	return nil
 }
 
