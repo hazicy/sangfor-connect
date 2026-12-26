@@ -18,11 +18,10 @@ var ErrTunnelUnavailable = errors.New("VPN tunnel temporarily unavailable")
 
 // L3Conn provides the VPN's two independent packet streams.
 type L3Conn struct {
-	send      packetStream
-	recv      packetStream
-	cancel    context.CancelFunc
-	sendReady <-chan struct{}
-	owner     *Client
+	send   packetStream
+	recv   packetStream
+	cancel context.CancelFunc
+	owner  *Client
 }
 
 type packetStream struct {
@@ -155,13 +154,6 @@ func (s *packetStream) close() {
 }
 
 func (c *L3Conn) Read(p []byte) (int, error) {
-	if c.sendReady != nil {
-		select {
-		case <-c.sendReady:
-		case <-c.recv.recovery.Done():
-			return 0, net.ErrClosed
-		}
-	}
 	return c.recv.transfer(p, (*tls.UConn).Read)
 }
 
@@ -189,18 +181,15 @@ func (c *L3Conn) Write(p []byte) (int, error) {
 	if err == nil {
 		return n, nil
 	}
-	_ = conn.Close()
-	s.mu.Lock()
-	s.conn = nil
-	s.mu.Unlock()
-	s.state("reconnecting")
-	// Retry the stream, not the packet. TCP can retransmit and UDP is lossy.
-	go s.openSendStream(fmt.Errorf("send tunnel data: %w", err))
+	// A network reset may already have replaced the failed stream.
+	if s.reset(conn) {
+		s.state("reconnecting")
+		go s.openSendStream(fmt.Errorf("send tunnel data: %w", err))
+	}
 	return n, ErrTunnelUnavailable
 }
 
-// Only the initial opener or the writer which invalidated the current stream
-// runs this loop. Outbound packets do not wait for a new TLS connection.
+// Only the caller that detached the old stream starts a replacement.
 func (s *packetStream) openSendStream(cause error) {
 	backoff := time.Second
 	var rejections int
@@ -226,15 +215,15 @@ func (c *L3Conn) Close() error {
 // connections. Used after system sleep, where the kernel silently breaks the
 // old sockets and reads can block until their TCP timeouts expire.
 func (c *L3Conn) resetStreams() {
-	c.send.reset()
-	c.recv.reset()
-	if c.owner != nil {
+	restart := c.send.reset(nil)
+	c.recv.reset(nil)
+	if restart {
 		go c.send.openSendStream(nil)
 	}
 }
 
-// markState reports state for both streams. The aggregating state callback in
-// newRecoveringL3Conn turns an escalation into cancellation of the tunnel.
+// markState reports state for both streams.
+// The aggregate state callback cancels the tunnel on terminal failures.
 func (c *L3Conn) markState(state string) {
 	if c.send.state != nil {
 		c.send.state(state)
@@ -244,48 +233,55 @@ func (c *L3Conn) markState(state string) {
 	}
 }
 
-func (s *packetStream) reset() {
-	if s.recovery == nil {
-		return
-	}
+// reset detaches the current connection, optionally matching a failed write.
+// A nil connection means another caller already owns recovery.
+func (s *packetStream) reset(expected *tls.UConn) bool {
 	s.mu.Lock()
 	conn := s.conn
+	if s.recovery == nil || conn == nil || (expected != nil && expected != conn) {
+		s.mu.Unlock()
+		return false
+	}
 	s.conn = nil
 	s.mu.Unlock()
-	if conn != nil {
-		_ = conn.Close()
-	}
+	_ = conn.Close()
+	return true
 }
 
 func (c *Client) NewL3Conn() (io.ReadWriteCloser, error) {
+	return c.openL3Conn(c.SendConn, c.RecvConn)
+}
+
+// Initial handshakes use the client's bounded request contexts. Only a fully
+// established pair may be published to the stack or enter background recovery.
+func (c *Client) openL3Conn(openSend, openRecv func() (*tls.UConn, error)) (io.ReadWriteCloser, error) {
 	if c.tunnelState != nil {
 		c.status.Store("starting")
-		return c.newRecoveringL3Conn(), nil
 	}
-	send, err := c.SendConn()
+	send, err := openSend()
 	if err != nil {
 		return nil, err
 	}
-	recv, err := c.RecvConn()
+	recv, err := openRecv()
 	if err != nil {
 		_ = send.Close()
 		return nil, err
 	}
-	return &L3Conn{
-		send: packetStream{conn: send, open: c.SendConn},
-		recv: packetStream{conn: recv, open: c.RecvConn},
-	}, nil
-}
-
-// newRecoveringL3Conn keeps the two independent TLS streams recoverable without
-// replacing the local proxy or authenticating again.
-func (c *Client) newRecoveringL3Conn() *L3Conn {
+	if err := c.lifecycleCtx.Err(); err != nil {
+		_ = send.Close()
+		_ = recv.Close()
+		return nil, err
+	}
+	if c.tunnelState == nil {
+		return &L3Conn{
+			send: packetStream{conn: send, open: openSend},
+			recv: packetStream{conn: recv, open: openRecv},
+		}, nil
+	}
 	ctx, cancel := context.WithCancel(c.lifecycleCtx)
 	var mu sync.Mutex
-	states := [2]string{"starting", "starting"}
-	last := "starting"
-	sendReady := make(chan struct{})
-	var sendReadyOnce sync.Once
+	states := [2]string{"connected", "connected"}
+	last := "connected"
 	update := func(stream int) func(string) {
 		return func(state string) {
 			mu.Lock()
@@ -294,9 +290,6 @@ func (c *Client) newRecoveringL3Conn() *L3Conn {
 				return
 			}
 			states[stream] = state
-			if stream == 0 && state == "connected" {
-				sendReadyOnce.Do(func() { close(sendReady) })
-			}
 			next := "starting"
 			switch {
 			case states[0] == "gateway-ended-session" || states[1] == "gateway-ended-session":
@@ -324,14 +317,13 @@ func (c *Client) newRecoveringL3Conn() *L3Conn {
 		}
 	}
 	conn := &L3Conn{
-		send:      packetStream{open: func() (*tls.UConn, error) { return c.sendConn(ctx) }, recovery: ctx, state: update(0)},
-		recv:      packetStream{open: func() (*tls.UConn, error) { return c.recvConn(ctx) }, recovery: ctx, state: update(1)},
-		cancel:    cancel,
-		sendReady: sendReady,
-		owner:     c,
+		send:   packetStream{conn: send, open: func() (*tls.UConn, error) { return c.sendConn(ctx) }, recovery: ctx, state: update(0)},
+		recv:   packetStream{conn: recv, open: func() (*tls.UConn, error) { return c.recvConn(ctx) }, recovery: ctx, state: update(1)},
+		cancel: cancel,
+		owner:  c,
 	}
+	c.tunnelState("connected")
 	c.registerL3Conn(conn)
 	context.AfterFunc(ctx, func() { _ = conn.Close() })
-	go conn.send.openSendStream(nil)
-	return conn
+	return conn, nil
 }

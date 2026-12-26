@@ -68,7 +68,7 @@ func TestPacketStreamResetDropsConnection(t *testing.T) {
 	tlsConn := tls.UClient(raw, &tls.Config{}, tls.HelloGolang)
 
 	stream := packetStream{conn: tlsConn, recovery: context.Background()}
-	stream.reset()
+	stream.reset(nil)
 
 	if stream.conn != nil {
 		t.Fatal("reset left the stream connected")

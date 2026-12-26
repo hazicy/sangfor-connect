@@ -10,6 +10,8 @@ import (
 )
 
 func (c *Client) requestIP() error {
+	c.requestIPMu.Lock()
+	defer c.requestIPMu.Unlock()
 	// Release the previous IP/session control stream first; the gateway rejects
 	// a second one for the same virtual IP while the old one is still open.
 	c.requestIPConnMu.Lock()
@@ -69,17 +71,8 @@ func (c *Client) requestIP() error {
 		return err
 	}
 
-	c.sessionMu.Lock()
-	previousIP := c.ip
-	c.ip = ip
-	c.ipReverse = []byte{ip[3], ip[2], ip[1], ip[0]}
-	handler := c.ipUpdateHandler
-	c.sessionMu.Unlock()
-	if handler != nil && previousIP != nil && !previousIP.Equal(ip) {
-		log.Printf("Client IP changed from %s to %s; updating local stack", previousIP, ip)
-		if err := handler(ip); err != nil {
-			log.Printf("Update local stack IP: %v", err)
-		}
+	if err := c.applyIP(ip); err != nil {
+		return err
 	}
 	if c.underlayDialer != nil {
 		c.underlayDialer.ExcludeIP(ip)
@@ -91,6 +84,24 @@ func (c *Client) requestIP() error {
 	c.setRequestIPConn(conn)
 	succeeded = true
 
+	return nil
+}
+
+// Publish both representations only after the local stack accepts the IP.
+// The handler may read the current session, so run it outside sessionMu.
+func (c *Client) applyIP(ip net.IP) error {
+	c.sessionMu.RLock()
+	previous, handler := c.ip, c.ipUpdateHandler
+	c.sessionMu.RUnlock()
+	if handler != nil && previous != nil && !previous.Equal(ip) {
+		if err := handler(ip); err != nil {
+			return fmt.Errorf("update local stack IP from %s to %s: %w", previous, ip, err)
+		}
+	}
+	c.sessionMu.Lock()
+	c.ip = ip
+	c.ipReverse = []byte{ip[3], ip[2], ip[1], ip[0]}
+	c.sessionMu.Unlock()
 	return nil
 }
 

@@ -108,6 +108,7 @@ type Client struct {
 	lifecycleCtx       context.Context
 	lifecycleCancel    context.CancelFunc
 	requestIPConn      net.Conn
+	requestIPMu        sync.Mutex // serializes control stream replacement and IP publication
 	requestIPConnMu    sync.Mutex
 	requestIPKeepAlive sync.Once
 	keepAliveStarted   sync.Once
