@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
@@ -262,14 +263,35 @@ func buildAuthRequest(info clientInfo, signKey []byte, meta packetMeta, ct *conn
 	return json.Marshal(req)
 }
 
-func defaultEnv(info clientInfo) *trustEnv {
-	procPath := "/usr/bin/zju-connect"
-	procName := "zju-connect"
-	fingerprint := fmt.Sprintf("%X", sha256.Sum256([]byte(procPath)))
-	platform := strings.Title(runtime.GOOS)
-	if platform == "Darwin" {
-		platform = "macOS"
+func tunnelPlatform(goos string) string {
+	switch goos {
+	case "darwin":
+		return "macOS"
+	case "windows":
+		return "Windows"
+	case "linux":
+		return "Linux"
+	default:
+		return strings.Title(goos)
 	}
+}
+
+func currentProcessIdentity() (name, path, fingerprint string) {
+	if exe, err := os.Executable(); err == nil && exe != "" {
+		path = exe
+	} else if len(os.Args) > 0 && os.Args[0] != "" {
+		path = os.Args[0]
+	} else {
+		path = "sconnect"
+	}
+	name = filepath.Base(path)
+	fingerprint = fmt.Sprintf("%X", sha256.Sum256([]byte(path)))
+	return name, path, fingerprint
+}
+
+func defaultEnv(info clientInfo) *trustEnv {
+	procName, procPath, fingerprint := currentProcessIdentity()
+	platform := tunnelPlatform(runtime.GOOS)
 
 	var env trustEnv
 	env.Application.Runtime.Process.Name = procName
@@ -295,7 +317,7 @@ func authIPType(atype int) int {
 
 func langFromEnv(_ string) string {
 	lang := firstNonEmpty(
-		os.Getenv("ZJU_CONNECT_LANG"),
+		os.Getenv("SCONNECT_LANG"),
 		os.Getenv("LC_ALL"),
 		os.Getenv("LC_MESSAGES"),
 		os.Getenv("LANG"),

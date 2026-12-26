@@ -86,7 +86,7 @@ func newFlagSet(defaults configs.Config) *pflag.FlagSet {
 	flags.String("secondary-dns-server", defaults.SecondaryDNSServer, "Secondary DNS server address")
 	flags.String("dns-server-bind", defaults.DNSServerBind, "The address DNS server listens on")
 	flags.String("local-dns-server", defaults.LocalDNSServer, "DNS server used to resolve the VPN server hostname")
-	flags.Bool("dns-hijack", defaults.DNSHijack, "Hijack DNS queries to ZJU Connect")
+	flags.Bool("dns-hijack", defaults.DNSHijack, "Hijack DNS queries to sconnect")
 	flags.Bool("fake-ip", defaults.FakeIP, "Enable Fake IP for DNS hijack")
 	flags.String("graph-code-file", defaults.GraphCodeFile, "Graph Check Code File")
 	flags.String("bind-interface", defaults.BindInterface, "Bind VPN underlay connections to this network interface")

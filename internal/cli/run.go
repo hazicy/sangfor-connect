@@ -20,7 +20,7 @@ func SetVersion(version, commitID string) {
 	}
 }
 
-// Main executes the zju-connect CLI with the provided arguments and returns the exit code.
+// Main executes the sconnect CLI with the provided arguments and returns the exit code.
 func Main(args []string) int {
 	if exitCode := initializeCommand(args); exitCode >= 0 {
 		return exitCode

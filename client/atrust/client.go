@@ -274,10 +274,10 @@ func SetTrusted(serverAddress string, serverPort int, authData []byte, trusted b
 	}
 
 	if clientAuthData.DeviceID == "" {
-		clientAuthData.DeviceID = strings.ToLower(randHex(32))
+		clientAuthData.DeviceID = collectDeviceID()
 	}
 	if len(clientAuthData.MACAddresses) == 0 {
-		clientAuthData.MACAddresses = []string{randMACAddress()}
+		clientAuthData.MACAddresses = collectMACAddresses()
 	}
 
 	return withSession(serverAddress, serverPort, bindInterface, autoDetectInterface, localDNSServer, debugTLSLogFile, func(sess *auth.Session) error {
@@ -427,13 +427,13 @@ func (c *Client) SetupContext(ctx context.Context, options SetupOptions) ([]byte
 		sess.Restore(c.DeviceID, c.SID, clientAuthData.Cookies)
 	} else {
 		if clientAuthData.DeviceID == "" {
-			clientAuthData.DeviceID = strings.ToLower(randHex(32))
+			clientAuthData.DeviceID = collectDeviceID()
 		}
 		c.DeviceID = clientAuthData.DeviceID
 		c.ConnectionID = buildConnectionID(c.DeviceID)
 		c.SignKey = randHex(64)
 		if len(clientAuthData.MACAddresses) == 0 {
-			clientAuthData.MACAddresses = []string{randMACAddress()}
+			clientAuthData.MACAddresses = collectMACAddresses()
 		}
 		c.MACAddresses = clientAuthData.MACAddresses
 

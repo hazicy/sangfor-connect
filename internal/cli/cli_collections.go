@@ -113,7 +113,7 @@ func parsePortForwarding(network, value string) ([]configs.SinglePortForwarding,
 	for _, forwarding := range strings.Split(value, ",") {
 		addresses := strings.SplitN(forwarding, "-", 2)
 		if len(addresses) != 2 || addresses[0] == "" || addresses[1] == "" {
-			return nil, fmt.Errorf("ZJU Connect: wrong %s port forwarding format", network)
+			return nil, fmt.Errorf("sconnect: wrong %s port forwarding format", network)
 		}
 		entries = append(entries, configs.SinglePortForwarding{
 			NetworkType:   network,
@@ -132,7 +132,7 @@ func parseCustomDNS(value string) ([]configs.SingleCustomDNS, error) {
 	for _, entry := range strings.Split(value, ",") {
 		parts := strings.SplitN(entry, ":", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return nil, errors.New("ZJU Connect: wrong custom dns format")
+			return nil, errors.New("sconnect: wrong custom dns format")
 		}
 		entries = append(entries, configs.SingleCustomDNS{HostName: parts[0], IP: parts[1]})
 	}

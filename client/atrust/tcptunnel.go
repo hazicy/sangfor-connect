@@ -13,6 +13,7 @@ import (
 	"github.com/hazicy/sangfor-connect/client/atrust/auth"
 	"io"
 	"net"
+	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -525,13 +526,7 @@ func (c *Client) DialTCP(ctx context.Context, addr *net.TCPAddr) (net.Conn, erro
 		_ = conn.Close()
 		return nil, fmt.Errorf("failed to set tcp tunnel handshake timeout: %w", err)
 	}
-	procName := "google-chrome-stable"
-	procPath := "/usr/bin/google-chrome-stable"
-	if addr.Port == 22 {
-		procName = "ssh"
-		procPath = "/usr/bin/ssh"
-	}
-	procHash := fmt.Sprintf("%X", sha256.Sum256([]byte(procPath)))
+	procName, procPath, procHash := currentProcessIdentity()
 
 	realDstHost := tcpTunnelRealDstHost(addr, domain, addrPretend)
 	destAddr, destIP := tcpTunnelAuthDestinations(realDstHost, addr.Port, domain, addrPretend)
@@ -549,7 +544,7 @@ func (c *Client) DialTCP(ctx context.Context, addr *net.TCPAddr) (net.Conn, erro
 		ConnectionID: c.ConnectionID,
 		ProcHash:     procHash,
 		UserName:     c.Username,
-		Lang:         "en-US",
+		Lang:         langFromEnv(""),
 		DestAddr:     destAddr,
 		DestIP:       destIP,
 		XRequestSig:  "",
@@ -557,7 +552,7 @@ func (c *Client) DialTCP(ctx context.Context, addr *net.TCPAddr) (net.Conn, erro
 	authRequest.Env.Application.Runtime.Process = tcpTunnelProcess{
 		Name:             procName,
 		DigitalSignature: "TrustAppClosed",
-		Platform:         "Linux",
+		Platform:         tunnelPlatform(runtime.GOOS),
 		Fingerprint:      procHash,
 		Description:      "TrustAppClosed",
 		Path:             procPath,

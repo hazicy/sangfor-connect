@@ -264,13 +264,7 @@ func (s *Session) reportEnv() error {
 		"ticket":   s.ticket,
 		"deviceId": s.deviceID,
 		"env": map[string]interface{}{
-			"endpoint": map[string]interface{}{
-				"device_id": s.deviceID,
-				"device": map[string]interface{}{
-					"type": "browser",
-				},
-				"mac_addresses": s.macAddresses,
-			},
+			"endpoint": buildReportEnvEndpoint(s.deviceID, s.macAddresses),
 		},
 	}
 	body, _ := json.Marshal(payload)

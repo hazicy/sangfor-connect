@@ -28,13 +28,14 @@ const (
 var UserAgent = defaultUserAgent(runtime.GOOS)
 
 func defaultUserAgent(goos string) string {
+	ver := clientVersion(goos)
 	switch goos {
 	case "darwin":
-		return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) aTrustTray/2.7.10.18 Chrome/87.0.4280.141 Electron/11.5.0 Safari/537.36 aTrustTray-Mac-Plat-macOS SPCClientType"
+		return fmt.Sprintf("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) aTrustTray/%s Chrome/87.0.4280.141 Electron/11.5.0 Safari/537.36 aTrustTray-Mac-Plat-macOS SPCClientType", ver)
 	case "windows":
-		return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) aTrustTray/2.5.16.2 Chrome/87.0.4280.141 Electron/11.5.0 Safari/537.36 aTrustTray-Windows-Plat-Win64 SPCClientType"
+		return fmt.Sprintf("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) aTrustTray/%s Chrome/87.0.4280.141 Electron/11.5.0 Safari/537.36 aTrustTray-Windows-Plat-Win64 SPCClientType", ver)
 	default:
-		return "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) aTrustTray/2.7.10.18 Chrome/87.0.4280.141 Electron/11.5.0 Safari/537.36 aTrustTray-Linux-Plat-Ubuntu-x64 SPCClientType"
+		return fmt.Sprintf("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) aTrustTray/%s Chrome/87.0.4280.141 Electron/11.5.0 Safari/537.36 aTrustTray-Linux-Plat-Ubuntu-x64 SPCClientType", ver)
 	}
 }
 
