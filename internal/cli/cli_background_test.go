@@ -32,7 +32,7 @@ func TestWorkerProcess(t *testing.T) {
 	if conf.ServerAddress != "gateway.example" || conf.Password != "only-through-socket" || os.Getenv("SCONNECT_PASSWORD") != "" {
 		t.Fatal("worker configuration")
 	}
-	if err := daemon.NotifyReady(); err != nil {
+	if err := daemon.NotifyReady(func() string { return "L3 tunnel: idle" }); err != nil {
 		t.Fatal(err)
 	}
 	select {

@@ -30,7 +30,7 @@ type Hooks struct {
 	Version     string
 	Challenge   authchallenge.Handler
 	Stop        <-chan struct{}
-	NotifyReady func() error
+	NotifyReady func(func() string) error
 	Complete    func(string)
 }
 
@@ -316,7 +316,11 @@ func Run(conf configs.Config, hooks Hooks) int {
 	}
 
 	if shutdown.Err() == nil && hooks.NotifyReady != nil {
-		if err := hooks.NotifyReady(); err != nil {
+		var status func() string
+		if reporter, ok := vpnClient.(interface{ TunnelStatus() string }); ok {
+			status = reporter.TunnelStatus
+		}
+		if err := hooks.NotifyReady(status); err != nil {
 			log.Printf("Startup terminal disconnected: %v", err)
 			cancelShutdown()
 		}

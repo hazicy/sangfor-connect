@@ -454,6 +454,7 @@ func TestTunnelRecoversFromReadAndHeartbeatFailures(t *testing.T) {
 				return conn, nil
 			}
 
+			client.l3Tunnel = tunnel
 			go tunnel.forwardFromConn("group", oldConn)
 			test.start(oldConn)
 			select {
@@ -463,6 +464,16 @@ func TestTunnelRecoversFromReadAndHeartbeatFailures(t *testing.T) {
 				}
 			case <-time.After(time.Second):
 				t.Fatal("failure did not establish a replacement tunnel")
+			}
+			if _, err := tunnel.getConn("group"); err != nil {
+				t.Fatal(err)
+			}
+			status := client.TunnelStatus()
+			if !strings.Contains(status, "reconnects: 1") || !strings.Contains(status, "Last disconnect:") {
+				t.Fatal(status)
+			}
+			if test.name == "heartbeat lost" && !strings.Contains(status, "heartbeat timeout") {
+				t.Fatal(status)
 			}
 			tunnel.Close()
 		})
@@ -523,6 +534,30 @@ func TestTunnelRecoversFromDataWriteFailure(t *testing.T) {
 		t.Fatal("packet was not retried on a replacement tunnel")
 	}
 	tunnel.Close()
+}
+
+func TestForwarderEvictsClosedConnectionWhileBlocked(t *testing.T) {
+	conn := &l3TunnelConn{
+		tlsConn:  tls.Client(&trackingNetConn{closed: make(chan struct{})}, &tls.Config{InsecureSkipVerify: true}),
+		incoming: make(chan []byte), closeCh: make(chan struct{}),
+	}
+	tunnel := &L3Tunnel{conns: map[string]*l3TunnelConn{"group": conn}, closeCh: make(chan struct{})}
+	done := make(chan struct{})
+	go func() { tunnel.forwardFromConn("group", conn); close(done) }()
+	select {
+	case conn.incoming <- makeUDPPacket(12345, 53):
+	case <-time.After(time.Second):
+		t.Fatal("packet not received")
+	}
+	_ = conn.Close()
+	select {
+	case <-done:
+		if tunnel.conns["group"] != nil {
+			t.Fatal("closed connection still registered")
+		}
+	case <-time.After(time.Second):
+		t.Fatal("forwarder still blocked")
+	}
 }
 
 func TestForwardFromConnStopsWhenTunnelClosesWithFullQueue(t *testing.T) {

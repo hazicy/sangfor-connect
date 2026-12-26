@@ -22,6 +22,7 @@ type L3Tunnel struct {
 
 	conns             map[string]*l3TunnelConn
 	connsMu           sync.Mutex
+	history           map[string]tunnelHistory
 	connecting        map[string]*l3TunnelConnectCall
 	conntrackMgrs     map[string]*conntrackMgr
 	connect           func(context.Context, string, *conntrackMgr) (*l3TunnelConn, error)
@@ -216,6 +217,13 @@ func (t *L3Tunnel) evictConn(nodeGroupID string, conn *l3TunnelConn) {
 	removed := false
 	if existing := t.conns[nodeGroupID]; existing == conn {
 		delete(t.conns, nodeGroupID)
+		reason := "connection closed"
+		select {
+		case <-conn.closeCh:
+			reason = conn.closeReason
+		default:
+		}
+		t.disconnected(nodeGroupID, conn, reason)
 		removed = true
 	}
 	t.connsMu.Unlock()
@@ -234,6 +242,7 @@ func (t *L3Tunnel) evictStaleConns(bestNodes map[string]string, majorNodeGroup s
 		}
 		if addr != "" && conn.addr != addr {
 			delete(t.conns, group)
+			t.disconnected(group, conn, "node changed")
 			stale = append(stale, conn)
 		}
 	}
@@ -246,12 +255,11 @@ func (t *L3Tunnel) evictStaleConns(bestNodes map[string]string, majorNodeGroup s
 }
 
 func (t *L3Tunnel) forwardFromConn(nodeGroupID string, conn *l3TunnelConn) {
+forward:
 	for {
 		pkt, err := conn.ReadPacket()
 		if err != nil {
-			t.evictConn(nodeGroupID, conn)
-			t.startReconnect(nodeGroupID)
-			return
+			break
 		}
 		logPacket("recv", pkt)
 		select {
@@ -259,9 +267,11 @@ func (t *L3Tunnel) forwardFromConn(nodeGroupID string, conn *l3TunnelConn) {
 		case <-t.closeCh:
 			return
 		case <-conn.closeCh:
-			return
+			break forward
 		}
 	}
+	t.evictConn(nodeGroupID, conn)
+	t.startReconnect(nodeGroupID)
 }
 
 func (t *L3Tunnel) startReconnect(nodeGroupID string) {
@@ -333,6 +343,11 @@ func (t *L3Tunnel) finishConnect(nodeGroupID string, call *l3TunnelConnectCall, 
 			err = net.ErrClosed
 		default:
 			t.conns[nodeGroupID] = conn
+			if h, ok := t.history[nodeGroupID]; ok {
+				h.reconnects++
+				log.Printf("L3 tunnel %s reconnected in %s (total %d)", nodeGroupID, time.Since(h.downSince).Round(time.Millisecond), h.reconnects)
+				t.history[nodeGroupID] = h
+			}
 		}
 	}
 	call.conn = conn

@@ -77,6 +77,8 @@ func (info clientInfo) currentSID() (string, error) {
 }
 
 type l3TunnelConn struct {
+	metrics            tunnelMetrics
+	closeReason        string // published by closing closeCh
 	addr               string
 	tlsConn            *tls.Conn
 	reader             *bufio.Reader
@@ -237,9 +239,12 @@ func (c *l3TunnelConn) withContextDeadline(ctx context.Context, operation func()
 	return clearErr
 }
 
-func (c *l3TunnelConn) Close() error {
+func (c *l3TunnelConn) Close() error { return c.closeWithReason("connection closed") }
+
+func (c *l3TunnelConn) closeWithReason(reason string) error {
 	var err error
 	c.closeOnce.Do(func() {
+		c.closeReason = reason
 		close(c.closeCh)
 		err = c.tlsConn.Close()
 	})
@@ -251,17 +256,18 @@ func (c *l3TunnelConn) readLoop() {
 		fr, err := c.readFrame()
 		if err != nil {
 			log.DebugPrintf("l3-tunnel read frame failed: %v", err)
-			_ = c.Close()
+			_ = c.closeWithReason("read: " + err.Error())
 			return
 		}
 
+		c.metrics.received(fr.cmd == cmdHeartbeatResp)
 		switch fr.cmd {
 		case cmdDataResp:
 			c.dataStream = append(c.dataStream, fr.payload...)
 			packets, remaining, err := splitIncomingIPPackets(c.dataStream)
 			if err != nil {
 				log.DebugPrintf("l3-tunnel parse data stream failed: %v", err)
-				_ = c.Close()
+				_ = c.closeWithReason("invalid data stream")
 				return
 			}
 			c.dataStream = remaining
@@ -358,14 +364,20 @@ func (c *l3TunnelConn) heartbeatTick(missLimit int32) bool {
 	misses := atomic.LoadInt32(&c.heartbeatMisses)
 	if misses >= missLimit {
 		log.DebugPrintf("l3-tunnel heartbeat timed out after %d missed responses", misses)
-		_ = c.Close()
+		_ = c.closeWithReason("heartbeat timeout")
 		return false
 	}
-	atomic.AddInt32(&c.heartbeatMisses, 1)
+	// Replies have no sequence number. Skip ambiguous samples after a missed reply.
+	if atomic.AddInt32(&c.heartbeatMisses, 1) == 1 {
+		now := time.Now()
+		c.metrics.probe.Store(&now)
+	} else {
+		c.metrics.probe.Store(nil)
+	}
 
 	if err := c.writeFrame([]byte{l3Version, cmdHeartbeatReq, 0x00, 0x00}); err != nil {
 		log.DebugPrintf("l3-tunnel heartbeat write failed: %v", err)
-		_ = c.Close()
+		_ = c.closeWithReason("heartbeat write failed")
 		return false
 	}
 	return true
@@ -501,7 +513,7 @@ func (c *l3TunnelConn) dispatchPendingAuth() bool {
 		for _, job := range jobs {
 			if err := c.sendAuthRequest(job.conntrack, job.meta); err != nil {
 				c.conntrackMgr.markAuth(job.conntrack.authID, "", err)
-				_ = c.Close()
+				_ = c.closeWithReason("authentication write failed")
 				return false
 			}
 			c.conntrackMgr.markAuthSent(job.conntrack.authID, time.Now().Add(defaultAuthTimeout))
@@ -611,7 +623,7 @@ func (c *l3TunnelConn) completeAuthentication(authID uint64, token string, authE
 	for _, packet := range packets {
 		if err := c.writeAuthenticatedPacket(ct, ct.authMeta, ct.appID, ct.nodeGroupID, token, packet); err != nil {
 			log.DebugPrintf("l3-tunnel flush authenticated packet failed: %v", err)
-			_ = c.Close()
+			_ = c.closeWithReason("packet write failed")
 			return
 		}
 	}

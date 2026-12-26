@@ -276,18 +276,19 @@ func (s *startupChannel) Read(b []byte) (int, error) {
 var worker *backgroundWorker
 
 type backgroundWorker struct {
-	lock     *os.File
-	startup  *startupChannel
-	listener *net.UnixListener
-	tmp      string
-	stop     chan struct{}
-	done     chan struct{}
-	result   string
-	ready    atomic.Bool
-	requests sync.WaitGroup
-	stopOnce sync.Once
-	stopped  chan struct{}
-	status   string
+	lock         *os.File
+	startup      *startupChannel
+	listener     *net.UnixListener
+	tmp          string
+	stop         chan struct{}
+	done         chan struct{}
+	result       string
+	ready        atomic.Bool
+	requests     sync.WaitGroup
+	stopOnce     sync.Once
+	stopped      chan struct{}
+	status       string
+	tunnelStatus func() string
 }
 
 // Initialize connects a spawned worker to its launcher socket and returns the received config.
@@ -369,7 +370,11 @@ func Control(dir, action string) error {
 	if _, err = fmt.Fprintln(conn, action); err != nil {
 		return err
 	}
-	text, err := bufio.NewReader(conn).ReadString('\n')
+	data, err := io.ReadAll(io.LimitReader(conn, 64<<10))
+	text := string(data)
+	if err == nil && !strings.HasSuffix(text, "\n") {
+		err = io.ErrUnexpectedEOF
+	}
 	if err != nil {
 		return fmt.Errorf("background response unavailable, check background.log: %w", err)
 	}
@@ -409,6 +414,11 @@ func (w *backgroundWorker) serve() {
 				default:
 				}
 				fmt.Fprintf(conn, "Background proxy is %s (%s).\n", state, w.status)
+				if state == "running" && w.tunnelStatus != nil {
+					if details := w.tunnelStatus(); details != "" {
+						fmt.Fprintln(conn, details)
+					}
+				}
 			case "stop\n":
 				w.stopOnce.Do(func() { close(w.stop); w.startup.Close() })
 				<-w.done
@@ -427,11 +437,12 @@ func Stop() <-chan struct{} {
 }
 
 // NotifyReady informs the launcher that the background proxy is up.
-func NotifyReady() error {
+func NotifyReady(status func() string) error {
 	if worker == nil {
 		return nil
 	}
 	defer worker.startup.Close()
+	worker.tunnelStatus = status
 	worker.ready.Store(true)
 	return worker.startup.events.Encode(startupEvent{PID: os.Getpid()})
 }
