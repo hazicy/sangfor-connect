@@ -56,8 +56,10 @@ go build -o sconnect .
 
 **Docker 运行**
 
+Docker 示例在容器内监听所有网卡，Compose 默认只向宿主机回环地址发布端口。同一 Docker 网络中的其他容器也可能访问代理，因此未启用认证时会看到警告。已有配置请保留，确认容器内使用 `socks_bind = ":1080"` 和 `http_bind = ":1081"`。
+
 ```bash
-cp config.toml.example config.toml
+cp -n config.docker.toml.example config.toml
 # 编辑 config.toml 填入网关与账号信息后启动
 docker compose up -d
 ```
@@ -100,6 +102,8 @@ export http_proxy=http://127.0.0.1:1081
 export https_proxy=http://127.0.0.1:1081
 export all_proxy=socks5://127.0.0.1:1080
 ```
+
+升级时请检查已有配置，显式设置的监听地址会保留。需要局域网访问时，可将 `socks_bind` 设为本机局域网地址（如 `192.168.1.10:1080`），并同时设置 `socks_user` 和 `socks_passwd`。HTTP 代理不支持认证，建议保持本机监听。
 
 ## 配合 Clash / sing-box 分流
 

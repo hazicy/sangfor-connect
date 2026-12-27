@@ -280,3 +280,34 @@ func writeConfig(t *testing.T, contents string) string {
 	}
 	return path
 }
+
+func TestForegroundProxyBindings(t *testing.T) {
+	file := writeConfig(t, "socks_bind = ':1080'\nhttp_bind = '192.0.2.1:1081'\n")
+	for _, tt := range []struct {
+		args        []string
+		socks, http string
+	}{
+		{nil, "127.0.0.1:1080", "127.0.0.1:1081"},
+		{[]string{"--config", file}, ":1080", "192.0.2.1:1081"},
+		{[]string{"--http-bind=", "--socks-bind=[::]:1080"}, "[::]:1080", ""},
+	} {
+		opt, _, err := loadStartupOptions(tt.args, func() []string { return nil })
+		if err != nil {
+			t.Fatal(err)
+		}
+		if opt.Config.SocksBind != tt.socks || opt.Config.HTTPBind != tt.http {
+			t.Errorf("%v: got %q, %q", tt.args, opt.Config.SocksBind, opt.Config.HTTPBind)
+		}
+	}
+}
+
+func TestDockerProxyBindings(t *testing.T) {
+	file := filepath.Join("..", "..", "config.docker.toml.example")
+	opt, _, err := loadStartupOptions([]string{"--config", file}, func() []string { return nil })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opt.Config.SocksBind != ":1080" || opt.Config.HTTPBind != ":1081" {
+		t.Fatalf("Docker bindings = %q, %q", opt.Config.SocksBind, opt.Config.HTTPBind)
+	}
+}

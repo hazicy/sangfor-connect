@@ -126,10 +126,6 @@ func loadStartupOptions(args []string, environ func() []string) (startupOptions,
 
 func loadCommandOptions(args []string, environ func() []string, action string) (startupOptions, *pflag.FlagSet, error) {
 	defaults := config.Default()
-	if action == "start" {
-		defaults.SocksBind = "127.0.0.1:1080"
-		defaults.HTTPBind = "127.0.0.1:1081"
-	}
 	flags := newFlagSet(defaults)
 	if action == "configure" {
 		flags.Bool("save-password", false, "Prompt for and store a plaintext password in the private profile")

@@ -1,0 +1,12 @@
+# Docker Compose only. See config.toml.example for additional options.
+protocol = "easyconnect" # "easyconnect" or "atrust"
+server_address = "vpn.example.com"
+server_port = 443
+username = "username"
+password = "password"
+
+# Accept forwarded traffic inside Docker. Compose limits host ports to loopback.
+socks_bind = ":1080"
+socks_user = ""
+socks_passwd = ""
+http_bind = ":1081"

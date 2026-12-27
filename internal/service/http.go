@@ -232,6 +232,7 @@ func ServeHTTP(bindAddr string, dialer *dial.Dialer) {
 func NewHTTPProxyServer(listener net.Listener, dialer *dial.Dialer) func() {
 	proxy := newHTTPProxy(dialer)
 
+	warnUnauthenticatedProxy("HTTP", listener.Addr())
 	log.Printf("HTTP server listening on %s", listener.Addr())
 
 	server := newHTTPServer(listener.Addr().String(), proxy)

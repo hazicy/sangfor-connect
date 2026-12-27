@@ -56,8 +56,10 @@ go build -o sconnect .
 
 **Docker**
 
+The Docker example listens on all container interfaces. Compose publishes ports only on host loopback. Other containers on the same network may reach the proxies, so expect warnings for unauthenticated listeners. If you already have a configuration, keep it and check that it uses `socks_bind = ":1080"` and `http_bind = ":1081"` inside Docker.
+
 ```bash
-cp config.toml.example config.toml
+cp -n config.docker.toml.example config.toml
 # Edit config.toml with your gateway and credentials
 docker compose up -d
 ```
@@ -100,6 +102,8 @@ export http_proxy=http://127.0.0.1:1081
 export https_proxy=http://127.0.0.1:1081
 export all_proxy=socks5://127.0.0.1:1080
 ```
+
+Review existing settings on upgrade. Explicit bind addresses are preserved. For LAN access, set `socks_bind` to the host’s LAN address (e.g. `192.168.1.10:1080`) and configure both `socks_user` and `socks_passwd`. Keep HTTP on loopback since it has no authentication.
 
 ## Integrating with Clash / sing-box
 

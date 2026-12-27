@@ -79,8 +79,8 @@ func Default() Config {
 	return Config{
 		Protocol:                "easyconnect",
 		ServerPort:              443,
-		SocksBind:               ":1080",
-		HTTPBind:                ":1081",
+		SocksBind:               "127.0.0.1:1080",
+		HTTPBind:                "127.0.0.1:1081",
 		DNSTTL:                  3600,
 		RemoteDNSServer:         "auto",
 		SecondaryDNSServer:      "auto",

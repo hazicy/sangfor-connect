@@ -15,20 +15,10 @@ import (
 
 // NewSocks5Server registers shutdown for a bound listener and returns its serving loop.
 func NewSocks5Server(listener net.Listener, dialer *dial.Dialer, resolver *resolve.Resolver, user, password string) func() {
-	var authMethods []socks5.Authenticator
-	if user != "" && password != "" {
-		authMethods = append(authMethods, socks5.UserPassAuthenticator{
-			Credentials: socks5.StaticCredentials{user: password},
-		})
-
-		log.Println("Neither traffic nor credentials are encrypted in the SOCKS5 protocol!")
-		log.Println("DO NOT deploy it to the public network. All consequences and responsibilities have nothing to do with the developer")
-	} else {
-		authMethods = append(authMethods, socks5.NoAuthAuthenticator{})
-	}
+	authMethod := socksAuthMethod(listener.Addr(), user, password)
 
 	server := socks5.NewServer(
-		socks5.WithAuthMethods(authMethods),
+		socks5.WithAuthMethods([]socks5.Authenticator{authMethod}),
 		socks5.WithResolver(resolver),
 		socks5.WithDial(dialer.DialIPPort),
 		socks5.WithLogger(socks5.NewLogger(log.NewLogger("[SOCKS5] "))),
@@ -53,4 +43,13 @@ func NewSocks5Server(listener net.Listener, dialer *dial.Dialer, resolver *resol
 			}
 		}
 	}
+}
+
+func socksAuthMethod(addr net.Addr, user, password string) socks5.Authenticator {
+	if user == "" || password == "" {
+		warnUnauthenticatedProxy("SOCKS5", addr)
+		return socks5.NoAuthAuthenticator{}
+	}
+	log.Println("SOCKS5 credentials and traffic are unencrypted. Use only on trusted networks.")
+	return socks5.UserPassAuthenticator{Credentials: socks5.StaticCredentials{user: password}}
 }
