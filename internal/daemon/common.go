@@ -54,7 +54,6 @@ func awaitReady(conn net.Conn, logPath string, cfg config.Config) error {
 				fmt.Printf("  HTTP:   %s\n", cfg.HTTPBind)
 			}
 			fmt.Printf("  日志：  %s\n", logPath)
-			fmt.Println("查看状态  sconnect status    查看日志  sconnect logs    断开  sconnect stop")
 			return nil
 		case event.Password:
 			password, err := authchallenge.PromptPassword()
