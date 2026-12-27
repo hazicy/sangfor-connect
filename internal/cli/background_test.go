@@ -107,7 +107,11 @@ func testLifecycle(t *testing.T, launchd bool) {
 			}
 			return nil
 		}
-		if err := daemon.LaunchWorker(dir, cfg, launch); err != nil {
+		agent := ""
+		if launchd {
+			agent = label
+		}
+		if err := daemon.LaunchWorker(dir, cfg, agent, launch); err != nil {
 			b, _ := os.ReadFile(filepath.Join(dir, "background.log"))
 			t.Fatalf("launch: %v %s", err, b)
 		}

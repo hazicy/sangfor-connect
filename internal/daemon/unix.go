@@ -3,10 +3,12 @@
 package daemon
 
 import (
+	"crypto/sha256"
 	"encoding/json"
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"io"
 	"net"
 	"os"
 	"os/exec"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/hazicy/sangfor-connect/internal/config"
+	"github.com/hazicy/sangfor-connect/internal/session"
 	"golang.org/x/sys/unix"
 )
 
@@ -49,6 +52,25 @@ func CheckStopped(dir string) error {
 	return f.Close()
 }
 
+// launchd may retain a constraint for the previous executable at the same path.
+// Store the binary identity in a comment so it never changes the job arguments.
+func agentDigest(exe string) (string, error) {
+	f, err := os.Open(exe)
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	h := sha256.New()
+	if _, err = io.Copy(h, f); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("<!-- executable sha256: %x -->", h.Sum(nil)), nil
+}
+
+func signingFailure(state string) bool {
+	return strings.Contains(state, "last exit reason = OS_REASON_CODESIGNING") && !strings.Contains(state, "state = running")
+}
+
 // LaunchAgent reuses a user agent and explicitly starts it with the startup socket as an argument.
 // The job has no login trigger, KeepAlive policy, credentials or proxy settings.
 func LaunchAgent(label string, args []string, logPath, agentDir string) error {
@@ -56,9 +78,13 @@ func LaunchAgent(label string, args []string, logPath, agentDir string) error {
 	if err := os.MkdirAll(agentDir, 0755); err != nil {
 		return err
 	}
+	digest, err := agentDigest(args[0])
+	if err != nil {
+		return fmt.Errorf("identify launch agent executable: %w", err)
+	}
 	var b strings.Builder
 	escape := func(s string) { _ = xml.EscapeText(&b, []byte(s)) }
-	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>Label</key><string>` + label + `</string><key>ProgramArguments</key><array>`)
+	b.WriteString(`<?xml version="1.0" encoding="UTF-8"?>` + digest + `<plist version="1.0"><dict><key>Label</key><string>` + label + `</string><key>ProgramArguments</key><array>`)
 	for _, arg := range args {
 		b.WriteString("<string>")
 		escape(arg)
@@ -73,8 +99,19 @@ func LaunchAgent(label string, args []string, logPath, agentDir string) error {
 	b.WriteString("<key>RunAtLoad</key><false/><key>ThrottleInterval</key><integer>1</integer><key>KeepAlive</key><false/><key>ExitTimeOut</key><integer>90</integer></dict></plist>")
 	path := filepath.Join(agentDir, label+".plist")
 	target := domain + "/" + label
-	existing, err := os.ReadFile(path)
-	if err != nil || string(existing) != b.String() || exec.Command("launchctl", "print", target).Run() != nil {
+	existing, readErr := os.ReadFile(path)
+	// The previous worker can release its lock shortly before exiting.
+	// kickstart succeeds without starting a new process while that PID is alive.
+	deadline := time.Now().Add(3 * time.Second)
+	state, printErr := exec.Command("launchctl", "print", target).Output()
+	for printErr == nil && strings.Contains(string(state), "state = running") {
+		if time.Now().After(deadline) {
+			return fmt.Errorf("previous %s worker is still exiting; retry sconnect start", label)
+		}
+		time.Sleep(50 * time.Millisecond)
+		state, printErr = exec.Command("launchctl", "print", target).Output()
+	}
+	if readErr != nil || string(existing) != b.String() || printErr != nil || signingFailure(string(state)) {
 		if err := registerAgent(domain, target, path, b.String()); err != nil {
 			return err
 		}
@@ -86,9 +123,6 @@ func LaunchAgent(label string, args []string, logPath, agentDir string) error {
 }
 
 func registerAgent(domain, target, path, plist string) error {
-	if err := os.WriteFile(path, []byte(plist), 0600); err != nil {
-		return err
-	}
 	if exec.Command("launchctl", "print", target).Run() == nil {
 		if out, err := exec.Command("launchctl", "bootout", target).CombinedOutput(); err != nil {
 			return fmt.Errorf("bootout %s: %w: %s", target, err, out)
@@ -101,6 +135,9 @@ func registerAgent(domain, target, path, plist string) error {
 			time.Sleep(50 * time.Millisecond)
 		}
 	}
+	if err := session.WritePrivateFile(path, []byte(plist), nil, false); err != nil {
+		return err
+	}
 	if out, err := exec.Command("launchctl", "bootstrap", domain, path).CombinedOutput(); err != nil {
 		return fmt.Errorf("bootstrap %s: %w: %s", target, err, out)
 	}
@@ -109,27 +146,47 @@ func registerAgent(domain, target, path, plist string) error {
 
 // Launch starts the background proxy worker.
 func Launch(dir string, cfg config.Config) error {
-	return LaunchWorker(dir, cfg, func(exe, socket string, out *os.File, listener *net.UnixListener) error {
-		args := []string{exe, "_background", socket}
-		if runtime.GOOS == "darwin" {
-			domain := fmt.Sprintf("gui/%d", os.Getuid())
-			if err := exec.Command("launchctl", "print", domain).Run(); err == nil {
-				home, err := os.UserHomeDir()
-				if err != nil {
-					return err
-				}
-				return LaunchAgent(agentLabel, args, out.Name(), filepath.Join(home, "Library", "LaunchAgents"))
-			} else if _, ok := err.(*exec.ExitError); !ok {
+	if runtime.GOOS == "darwin" {
+		domain := fmt.Sprintf("gui/%d", os.Getuid())
+		if err := exec.Command("launchctl", "print", domain).Run(); err == nil {
+			home, err := os.UserHomeDir()
+			if err != nil {
 				return err
 			}
-			fmt.Fprintln(os.Stderr, "launchd GUI domain unavailable, using detached worker")
+			return LaunchWorker(dir, cfg, agentLabel, func(exe, socket string, out *os.File, _ *net.UnixListener) error {
+				return LaunchAgent(agentLabel, []string{exe, "_background", socket}, out.Name(), filepath.Join(home, "Library", "LaunchAgents"))
+			})
+		} else if _, ok := err.(*exec.ExitError); !ok {
+			return err
 		}
-		return DetachWorker(args, out, listener)
+		fmt.Fprintln(os.Stderr, "launchd GUI domain unavailable, using detached worker")
+	}
+	return LaunchWorker(dir, cfg, "", func(exe, socket string, out *os.File, listener *net.UnixListener) error {
+		return DetachWorker([]string{exe, "_background", socket}, out, listener)
 	})
 }
 
+// Check launchd only on a slow handshake. Never inspect a detached worker's job.
+func acceptWorker(listener *net.UnixListener, label string) (*net.UnixConn, error) {
+	deadline := time.Now().Add(15 * time.Second)
+	if label != "" {
+		_ = listener.SetDeadline(time.Now().Add(500 * time.Millisecond))
+		conn, err := listener.AcceptUnix()
+		if !errors.Is(err, os.ErrDeadlineExceeded) {
+			return conn, err
+		}
+		target := fmt.Sprintf("gui/%d/%s", os.Getuid(), label)
+		state, err := exec.Command("launchctl", "print", target).Output()
+		if err == nil && signingFailure(string(state)) {
+			return nil, fmt.Errorf("macOS rejected %s (OS_REASON_CODESIGNING); verify the installed binary and retry sconnect start", label)
+		}
+	}
+	_ = listener.SetDeadline(deadline)
+	return listener.AcceptUnix()
+}
+
 // LaunchWorker coordinates locking, socket handoff, and startup readiness with a custom launcher.
-func LaunchWorker(dir string, cfg config.Config, launch WorkerLauncher) error {
+func LaunchWorker(dir string, cfg config.Config, label string, launch WorkerLauncher) error {
 	guard, err := takeLock(dir, "start.lock")
 	if errors.Is(err, unix.EWOULDBLOCK) {
 		return errors.New("another background start is in progress")
@@ -178,8 +235,7 @@ func LaunchWorker(dir string, cfg config.Config, launch WorkerLauncher) error {
 	if err := launch(exe, socket, out, listener); err != nil {
 		return err
 	}
-	_ = listener.SetDeadline(time.Now().Add(15 * time.Second))
-	conn, err := listener.AcceptUnix()
+	conn, err := acceptWorker(listener, label)
 	if err != nil {
 		return fmt.Errorf("worker did not start, check %s: %w", logPath, err)
 	}
