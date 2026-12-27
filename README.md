@@ -9,7 +9,7 @@
 
 [English](README_en.md) · [手动下载](https://github.com/hazicy/sangfor-connect/releases) · [Docker Compose](docker-compose.yml)
 
-通过本地 SOCKS5 或 HTTP 代理访问公司或校园内网，无需修改系统代理设置。
+通过本地 SOCKS5 或 HTTP 代理访问公司或校园内网。
 
 <img src="docs/demo.gif" width="640" alt="运行 sconnect，选择 aTrust、输入网关和用户名，再选择仅本机代理">
 

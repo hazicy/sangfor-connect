@@ -9,7 +9,7 @@
 
 [简体中文](README.md) · [Manual download](https://github.com/hazicy/sangfor-connect/releases) · [Docker Compose](docker-compose.yml)
 
-Access your workplace or campus network through a local SOCKS5 or HTTP proxy without changing system proxy settings.
+Access your workplace or campus network through a local SOCKS5 or HTTP proxy.
 
 <img src="docs/demo.gif" width="640" alt="Running sconnect, selecting aTrust, entering a gateway and username, and choosing a local-only proxy">
 
