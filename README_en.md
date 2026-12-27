@@ -1,6 +1,6 @@
 <div align="center">
 
-# sconnect
+<h1><img src="docs/sconnect.svg" width="380" alt="sconnect"></h1>
 
 **A command-line client for Sangfor aTrust and EasyConnect**
 

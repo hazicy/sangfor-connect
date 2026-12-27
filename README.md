@@ -1,6 +1,6 @@
 <div align="center">
 
-# sconnect
+<h1><img src="docs/sconnect.svg" width="380" alt="sconnect"></h1>
 
 **深信服 aTrust 与 EasyConnect 命令行客户端**
 
