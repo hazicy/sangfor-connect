@@ -2,154 +2,123 @@
 
 # sconnect
 
-**A lightweight, native, cross-platform CLI client for Sangfor VPNs**
-
-Unified **aTrust** & **EasyConnect** · Local proxies, split DNS, and built-in background daemon
+**A command-line client for Sangfor aTrust and EasyConnect**
 
 [![Release](https://img.shields.io/github/v/release/hazicy/sangfor-connect?style=flat-square&color=blue)](https://github.com/hazicy/sangfor-connect/releases)
 [![Build](https://img.shields.io/github/actions/workflow/status/hazicy/sangfor-connect/build.yml?style=flat-square)](https://github.com/hazicy/sangfor-connect/actions/workflows/build.yml)
-[![Go](https://img.shields.io/github/go-mod/go-version/hazicy/sangfor-connect?style=flat-square)](go.mod)
-[![License](https://img.shields.io/github/license/hazicy/sangfor-connect?style=flat-square)](LICENSE)
 
-**English** · [简体中文](README.md)
+[简体中文](README.md) · [Manual download](https://github.com/hazicy/sangfor-connect/releases) · [Docker Compose](docker-compose.yml)
+
+Access your workplace or campus network through a local SOCKS5 or HTTP proxy without changing system proxy settings.
+
+<img src="docs/demo.gif" width="760" alt="Running sconnect, selecting aTrust, entering a gateway and username, and choosing a local-only proxy">
 
 </div>
 
----
+## Install
 
-`sconnect` (`sangfor-connect`) is a pure-Go CLI client for Sangfor **aTrust** and **EasyConnect** gateways. Built for terminals and headless environments, it replaces bloated desktop clients with a single fast binary.
-
-## Why sconnect
-
-| Capability | Details |
-| :--- | :--- |
-| **Dual Protocol** | One CLI and configuration model for both **aTrust** and **EasyConnect**, with protocol-isolated session caches and clean logout. |
-| **Native Device Identity** | Aligns device ID, burned-in hardware MACs, process identity, and endpoint environment reporting with official clients to avoid repeated re-verification. |
-| **Rich Authentication** | Supports password, SMS code, graphical captcha, TOTP, CAS, OAuth2, client certificates (EasyConnect), and trusted device management. |
-| **Built-in Daemon** | Simple `configure / start / status / doctor / stop / logs / logout` lifecycle across macOS (LaunchAgent), Linux, and Windows. |
-| **Flexible Proxying** | Exposes **SOCKS5** and **HTTP** proxies out of the box, plus **Shadowsocks**, TCP/UDP port forwarding, split DNS, and experimental TUN mode. |
-| **Resilient Tunnels** | Handles network change detection, 30s L3 frame deadlines, automatic multi-node speed testing, and leak-free internal DNS retry. |
-
-## How It Works
-
-```mermaid
-flowchart LR
-    A["Terminal / Browser / Clash / sing-box"] -->|"SOCKS5 :1080<br/>HTTP :1081"| B["sconnect"]
-    B -->|"Split DNS / Routing"| C["aTrust / EasyConnect Tunnel"]
-    C -->|"Encrypted Link"| D["Sangfor VPN Gateway"]
-    D --> E["Internal Network Resources"]
-```
-
-## Quick Start
-
-### 1. Install
-
-**One-command install or upgrade**
-
-Run the same command again to install the latest stable release. Restart any running daemon when ready to switch versions. Set `SCONNECT_INSTALL_DIR` to override the destination.
-
-jsDelivr serves the installer, which downloads the binary archive directly from GitHub Releases.
-
-macOS / Linux
+**macOS / Linux**
 
 ```sh
 curl -fsSL https://cdn.jsdelivr.net/gh/hazicy/sangfor-connect@main/install.sh | sh
 ```
 
-Requires curl and unzip. If needed, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile.
-
-Windows PowerShell
+**Windows PowerShell**
 
 ```powershell
 irm https://cdn.jsdelivr.net/gh/hazicy/sangfor-connect@main/install.ps1 | iex
 ```
 
-Installs to `%LOCALAPPDATA%\sconnect\bin` and updates your user PATH. Run `sconnect stop` before upgrading if the executable is in use.
+To upgrade, repeat the install command. On Windows, run `sconnect stop` first.
 
-**Manual download**
+## Connect
 
-Download the binary for your platform (macOS / Linux / Windows, amd64 & arm64) from [GitHub Releases](https://github.com/hazicy/sangfor-connect/releases) and place it in your `PATH`.
-
-**Build from Source**
-
-```bash
-go build -o sconnect .
+```sh
+sconnect
 ```
 
-**Docker Compose**
+Follow the Chinese prompts to choose a protocol, enter your gateway (e.g. `vpn.example.com:443`) and sign in. Select **仅本机** (local only) for the proxy scope.
 
-Use [docker-compose.yml](docker-compose.yml) alone. Fill in the gateway, username and protocol there or export them as shown below in Bash. The default protocol is EasyConnect. Docker administrators can inspect container environment variables.
+Once connected, configure the app that needs intranet access to use either proxy.
 
-```bash
-export SCONNECT_PROTOCOL=atrust SCONNECT_SERVER_ADDRESS=vpn.example.com
-read -rp "VPN username: " SCONNECT_USERNAME
-read -rsp "VPN password: " SCONNECT_PASSWORD; echo
-export SCONNECT_USERNAME SCONNECT_PASSWORD
-docker compose up -d --build
-unset SCONNECT_USERNAME SCONNECT_PASSWORD SCONNECT_PROTOCOL SCONNECT_SERVER_ADDRESS
+| Proxy | Host | Port |
+| --- | --- | --- |
+| SOCKS5 | `127.0.0.1` | `1080` |
+| HTTP | `127.0.0.1` | `1081` |
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `sconnect` | Set up or reconnect |
+| `sconnect status` | Show connection status and proxy addresses |
+| `sconnect stop` | Disconnect and log out by default |
+| `sconnect doctor` | Check the gateway, tunnel, DNS and proxies |
+| `sconnect logs` | Show recent logs |
+| `sconnect --help` | Show commands and options |
+
+## Common tasks
+
+<details>
+<summary>Shell can’t find sconnect?</summary>
+
+On macOS or Linux, run this command and add it to your shell profile.
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
 ```
 
-For advanced settings, copy [config.toml.example](config.toml.example) to `config.toml` and uncomment `command` and `volumes` in Compose. Environment variables override TOML.
+</details>
 
-Compose publishes ports only on host loopback. The container listens on all interfaces so other containers on the same network may also reach the proxies.
+<details>
+<summary>Connected but can’t open an intranet site?</summary>
 
-### 2. Configure
+Run `sconnect doctor`, then test with your intranet URL. Use `curl.exe` in Windows PowerShell.
 
-Run `sconnect` in a terminal with no arguments or `SCONNECT_*` variables. The wizard asks for the protocol, gateway (host or host:port), credentials and proxy scope. It starts the background worker and saves a profile after startup succeeds. Password storage is opt-in and uses plaintext. Run `sconnect` again to reuse the profile. Skip the manual setup below if already connected.
-
-Sharing applies to one run. `--lan` opens loopback listeners on **all IPv4 interfaces**, including public interfaces. HTTP has no authentication. Restrict access with a firewall. Disabled listeners and explicit CLI bind addresses are preserved.
-
-```bash
-sconnect stop
-sconnect start --lan --socks-port 2080 --http-port 2081
+```sh
+curl --proxy socks5h://127.0.0.1:1080 https://intranet.example.com
 ```
 
-**Manual setup**
+If the request succeeds, check your browser’s proxy settings and bypass rules for the intranet domain.
 
-**aTrust:**
+</details>
 
-```bash
-sconnect configure \
-  --protocol atrust \
-  --server <gateway> \
-  --login-domain <domain> \
-  --username <user> \
-  --save-password
+<details>
+<summary>How do I change the gateway or account?</summary>
+
+Disconnect with `sconnect stop`. Choose one command, substitute your gateway and username, then run `sconnect start`.
+
+```sh
+sconnect configure --protocol atrust --server vpn.example.com --username alice --login-domain Radius
 ```
 
-**EasyConnect:**
-
-```bash
-sconnect configure \
-  --protocol easyconnect \
-  --server <gateway> \
-  --username <user> \
-  --save-password
+```sh
+sconnect configure --protocol easyconnect --server vpn.example.com --username alice
 ```
 
-> Omit `--save-password` to be prompted securely on each `sconnect start`, or pass `SCONNECT_PASSWORD` via environment variable.
+Setting any `SCONNECT_*` variable skips the interactive wizard.
 
-### 3. Start & Use Proxy
+</details>
 
-```bash
-sconnect start
+<details>
+<summary>How do I change ports or share on a LAN?</summary>
+
+After stopping the proxy, change ports for this run with the following command.
+
+```sh
+sconnect start --socks-port 2080 --http-port 2081
 ```
 
-By default, `sconnect` listens on **SOCKS5 (`127.0.0.1:1080`)** and **HTTP (`127.0.0.1:1081`)**:
+Add `--lan` only when sharing. It exposes loopback listeners on all IPv4 interfaces, potentially including public ones. Restrict access with a firewall. HTTP has no authentication. Set `socks_user` and `socks_passwd` for SOCKS5 authentication.
 
-```bash
-export http_proxy=http://127.0.0.1:1081
-export https_proxy=http://127.0.0.1:1081
-export all_proxy=socks5://127.0.0.1:1080
-```
+</details>
 
-For LAN access, set `socks_bind` to the host’s LAN address (e.g. `192.168.1.10:1080`) and configure both `socks_user` and `socks_passwd`. Keep HTTP on loopback since it has no authentication.
+<details>
+<summary>How do I route intranet traffic with Clash or sing-box?</summary>
 
-## Integrating with Clash / sing-box
+Merge the relevant snippet into your configuration. Replace the sample domains and subnets with your own and place the rules before any catch-all rule.
 
-Use `sconnect` as a local outbound proxy in Clash (Mihomo) or sing-box to **route only internal traffic through the VPN** while keeping all other traffic on your regular proxy or direct connection.
-
-### Clash (Mihomo)
+**Clash (Mihomo)**
 
 ```yaml
 proxies:
@@ -166,7 +135,7 @@ rules:
   - IP-CIDR,172.16.0.0/12,sconnect,no-resolve
 ```
 
-### sing-box
+**sing-box**
 
 ```json
 {
@@ -190,43 +159,32 @@ rules:
 }
 ```
 
-## Commands
+</details>
 
-| Command | Description |
-| :--- | :--- |
-| `sconnect configure` | Save default VPN profile (protocol, server, domain, username, etc.) |
-| `sconnect start` | Start the VPN proxy in the background |
-| `sconnect status` | Show the background worker, gateway, virtual IP, interface, uptime, reconnects and VPN traffic |
-| `sconnect status --json` | Read the same snapshot as JSON, with seconds and bytes |
-| `sconnect doctor` | Check gateway TCP connectivity, tunnel state, VPN DNS and local proxy handshakes |
-| `sconnect logs` | Show recent background proxy logs |
-| `sconnect stop` | Stop the proxy and log out (use `--keep-session` to retain session) |
-| `sconnect logout` | Log out the saved session (auto-detects protocol) |
-| `sconnect --help` | Show common options (`--help-all` for all advanced & debug flags) |
+<details>
+<summary>What other startup and status options are available?</summary>
 
-Traffic counters include VPN handshakes and keepalives, exclude direct proxy traffic and reset on restart. `doctor` queries a concrete VPN domain when available, otherwise it checks the DNS root NS records. It reports the last known session state without refreshing credentials. A failed check or stopped worker returns a nonzero exit code.
+Start with `sconnect start --keep-session` to retain the session after stopping the proxy. Run `sconnect logout` to sign out.
 
-> Passing flags without a subcommand (e.g., `sconnect --protocol atrust ...`) runs `sconnect` in the foreground.
+Use `sconnect status --json` in scripts and `sconnect --help-all` to list all options.
 
-## Configuration & Data Directory
+</details>
 
-Settings are layered in order: **CLI flags > Environment variables (`SCONNECT_*`) > Config file (`--config config.toml`) > `profile.json`**. See [config.toml.example](config.toml.example) for all available options.
+<details>
+<summary>Where are settings and logs stored?</summary>
 
-Default data directory:
+CLI flags take precedence over environment variables, which override [TOML settings](config.toml.example) supplied via `--config config.toml`. The data directory contains `profile.json`, the `sessions/` cache and `runtime/background.log`.
 
-| Platform | Path |
-| :--- | :--- |
+Passwords are saved only if you opt in and are stored in plain text in `profile.json`.
+
+| Platform | Default data directory |
+| --- | --- |
 | macOS | `~/Library/Application Support/sconnect/` |
 | Linux | `~/.config/sconnect/` |
 | Windows | `%AppData%\sconnect\` |
 
-Layout:
+</details>
 
-- `profile.json`: Saved default profile from `sconnect configure`
-- `sessions/<protocol>/`: Protocol- and account-isolated session cache
-- `runtime/`: Background daemon lock files and `background.log`
+---
 
-## Acknowledgments & License
-
-- Derived from [mythologyli/zju-connect](https://github.com/mythologyli/zju-connect). Thanks to the upstream author and all contributors.
-- Licensed under [LICENSE](LICENSE).
+Based on [mythologyli/zju-connect](https://github.com/mythologyli/zju-connect) · [License](LICENSE)
