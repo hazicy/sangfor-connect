@@ -26,7 +26,7 @@
 | **双协议统一** | 一套 CLI 与配置体系同时覆盖 **aTrust** 与 **EasyConnect**，按协议隔离会话缓存与登出逻辑。 |
 | **原生硬件指纹** | 对齐官方客户端的设备标识、真实硬件 MAC、进程信息与终端环境上报，避免随机指纹触发频繁二次验证。 |
 | **完整认证支持** | 支持账号密码、短信验证码、图形验证码、TOTP、CAS、OAuth2、客户端证书（EasyConnect）及终端信任管理。 |
-| **极简后台守护** | 内置 `configure / start / status / stop / logs / logout`，原生适配 macOS（LaunchAgent）、Linux 与 Windows。 |
+| **极简后台守护** | 内置 `configure / start / status / doctor / stop / logs / logout`，原生适配 macOS（LaunchAgent）、Linux 与 Windows。 |
 | **灵活代理与分流** | 开箱提供 **SOCKS5** 与 **HTTP** 代理，同时支持 **Shadowsocks**、TCP/UDP 端口转发、内网 DNS 分流与实验性 TUN 模式。 |
 | **断线自动恢复** | 支持网络切换探测、L3 隧道读写超时保护、多节点自动测速选线与内网 DNS 防泄露等待重试。 |
 
@@ -174,11 +174,15 @@ rules:
 | :--- | :--- |
 | `sconnect configure` | 保存默认连接配置（协议、网关、登录域、账号等） |
 | `sconnect start` | 在后台启动 VPN 代理 |
-| `sconnect status` | 查看后台代理进程与各节点组隧道运行状态 |
+| `sconnect status` | 查看后台进程、网关、虚拟 IP、网卡、运行时间、重连次数和 VPN 流量 |
+| `sconnect status --json` | 以 JSON 输出同一份状态，时间单位为秒，流量单位为字节 |
+| `sconnect doctor` | 检查网关 TCP 连通性、隧道状态、VPN DNS 和本地代理握手 |
 | `sconnect logs` | 查看最近的后台运行日志 |
 | `sconnect stop` | 停止代理并自动登出（加 `--keep-session` 可保留会话） |
 | `sconnect logout` | 登出已保存的会话（自动识别上次配置的协议） |
 | `sconnect --help` | 查看常用选项（`--help-all` 查看全部高级与调试选项） |
+
+流量包含 VPN 握手和心跳，排除直连流量，重启后清零。`doctor` 优先查询一条具体的 VPN 域名，没有合适域名时查询根域 NS 记录。会话显示最近已知状态，不主动刷新凭据。检查失败或后台未运行时返回非零退出码。
 
 > 不带子命令直接传参（如 `sconnect --protocol atrust ...`）将在前台运行。
 

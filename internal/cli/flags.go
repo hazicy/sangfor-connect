@@ -142,7 +142,7 @@ func loadCommandOptions(args []string, environ func() []string, action string) (
 		return startupOptions{}, flags, err
 	}
 	if helpAll, _ := flags.GetBool("help-all"); helpAll {
-		fmt.Fprintln(os.Stderr, "Usage: sconnect [configure|start|status|stop|logs|logout] [options]")
+		fmt.Fprintln(os.Stderr, "Usage: sconnect [configure|start|status|doctor|stop|logs|logout] [options]")
 		fmt.Fprintln(os.Stderr, "Run sconnect alone in a terminal for guided background startup. Connection flags run in the foreground.")
 		fmt.Fprintln(os.Stderr)
 		flags.PrintDefaults()
@@ -371,12 +371,13 @@ func configKeyForFlag(name string) (string, bool) {
 }
 
 func printConciseUsage(flags *pflag.FlagSet, action string) {
-	fmt.Fprintln(os.Stderr, "Usage: sconnect [configure|start|status|stop|logs|logout] [options]")
+	fmt.Fprintln(os.Stderr, "Usage: sconnect [configure|start|status|doctor|stop|logs|logout] [options]")
 	fmt.Fprintln(os.Stderr, "Run sconnect alone in a terminal for guided background startup. Connection flags run in the foreground.")
 	fmt.Fprintln(os.Stderr, "\nCommands:")
 	fmt.Fprintln(os.Stderr, "  configure   Save default VPN profile (use --save-password to store password)")
 	fmt.Fprintln(os.Stderr, "  start       Start the proxy in the background")
-	fmt.Fprintln(os.Stderr, "  status      Show background proxy status")
+	fmt.Fprintln(os.Stderr, "  status      Show VPN and proxy status (use --json for scripts)")
+	fmt.Fprintln(os.Stderr, "  doctor      Check the gateway, tunnel, DNS and proxies")
 	fmt.Fprintln(os.Stderr, "  stop        Stop the background proxy and log out (unless --keep-session)")
 	fmt.Fprintln(os.Stderr, "  logs        Show recent background proxy logs")
 	fmt.Fprintln(os.Stderr, "  logout      Log out the saved VPN session")

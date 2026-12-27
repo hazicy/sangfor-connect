@@ -16,6 +16,7 @@ import (
 	"github.com/hazicy/sangfor-connect/internal/app"
 	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/daemon"
+	"github.com/hazicy/sangfor-connect/internal/diagnostics"
 	"github.com/hazicy/sangfor-connect/internal/log"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
@@ -93,6 +94,9 @@ func initializeCommand(args []string) int {
 		return -1
 	}
 	if err := runCommand(action, args); err != nil {
+		if errors.Is(err, diagnostics.ErrFailed) {
+			return 1
+		}
 		if errors.Is(err, pflag.ErrHelp) {
 			return 0
 		}
@@ -108,14 +112,21 @@ func runCommand(action string, args []string) error {
 		return err
 	}
 	switch action {
-	case "stop", "status", "logs":
+	case "stop", "status", "logs", "doctor":
+		if action == "status" && len(args) == 1 && args[0] == "--json" {
+			return daemon.Control(dir, "status-json")
+		}
 		if len(args) != 0 {
 			return fmt.Errorf("usage: sconnect %s", action)
 		}
 		if action == "logs" {
 			return printBackgroundLog(filepath.Join(dir, "background.log"))
 		}
-		return daemon.Control(dir, action)
+		err := daemon.Control(dir, action)
+		if action == "doctor" && errors.Is(err, daemon.ErrStopped) {
+			return doctorStopped()
+		}
+		return err
 	case "start", "configure":
 	default:
 		return fmt.Errorf("unknown command %q (run \"sconnect --help\" to see available commands)", action)
@@ -226,10 +237,12 @@ func savedProfileProtocol(path string) string {
 	return p.Protocol
 }
 
+var errNoProfile = errors.New("no saved VPN profile found; run \"sconnect configure --server <host> --username <user>\" first, or pass --server / --config")
+
 func applyProfile(path string, cfg *config.Config) error {
 	b, err := os.ReadFile(path)
 	if os.IsNotExist(err) {
-		return errors.New("no saved VPN profile found; run \"sconnect configure --server <host> --username <user>\" first, or pass --server / --config")
+		return errNoProfile
 	}
 	if err != nil {
 		return err

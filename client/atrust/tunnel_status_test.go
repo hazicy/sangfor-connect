@@ -39,6 +39,9 @@ func TestTunnelStatus(t *testing.T) {
 	tunnel.disconnected("east", conn, "heartbeat timeout")
 	tunnel.connecting["east"] = &l3TunnelConnectCall{}
 	tunnel.conns["west"] = &l3TunnelConn{}
+	if state, _, _ := client.TunnelSummary(); state != "degraded" {
+		t.Fatalf("multi-node state: %s", state)
+	}
 	check("[east]: reconnecting", "Last disconnect: heartbeat timeout", "Last received:", "[west]: connected")
 	close(tunnel.closeCh)
 	check("stopped")

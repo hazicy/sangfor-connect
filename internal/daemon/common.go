@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/internal/config"
+	"github.com/hazicy/sangfor-connect/internal/diagnostics"
 )
 
 const envPrefix = "SCONNECT_"
@@ -98,20 +100,21 @@ func (s *startupChannel) Read(b []byte) (int, error) {
 var worker *backgroundWorker
 
 type backgroundWorker struct {
-	lock         *os.File
-	startup      *startupChannel
-	listener     net.Listener
-	token        string
-	cleanup      func()
-	stop         chan struct{}
-	done         chan struct{}
-	result       string
-	ready        atomic.Bool
-	requests     sync.WaitGroup
-	stopOnce     sync.Once
-	stopped      chan struct{}
-	status       string
-	tunnelStatus func() string
+	lock     *os.File
+	startup  *startupChannel
+	listener net.Listener
+	token    string
+	cleanup  func()
+	stop     chan struct{}
+	done     chan struct{}
+	result   string
+	ready    atomic.Bool
+	requests sync.WaitGroup
+	stopOnce sync.Once
+	stopped  chan struct{}
+	started  time.Time
+	base     diagnostics.Snapshot
+	collect  diagnostics.Collect
 }
 
 func startBackgroundWorker(lock *os.File, conn net.Conn, listener net.Listener, cfg config.Config, token string, cleanup func()) {
@@ -124,12 +127,17 @@ func startBackgroundWorker(lock *os.File, conn net.Conn, listener net.Listener, 
 		stop:     make(chan struct{}),
 		done:     make(chan struct{}),
 		stopped:  make(chan struct{}),
-		status:   fmt.Sprintf("PID %d, %s, SOCKS5 %s, HTTP %s", os.Getpid(), cfg.Protocol, cfg.SocksBind, cfg.HTTPBind),
+		started:  time.Now(),
+		base:     diagnostics.Snapshot{PID: os.Getpid(), Protocol: cfg.Protocol, Gateway: net.JoinHostPort(cfg.ServerAddress, strconv.Itoa(cfg.ServerPort)), SOCKS: cfg.SocksBind, HTTP: cfg.HTTPBind},
 	}
 	go worker.serve()
 }
 
-func sendControlRequest(conn net.Conn, request string) error {
+func sendControlRequest(conn net.Conn, token, action string) error {
+	request := action
+	if token != "" {
+		request = token + " " + action
+	}
 	_ = conn.SetDeadline(time.Now().Add(90 * time.Second))
 	if _, err := fmt.Fprintln(conn, request); err != nil {
 		return err
@@ -144,6 +152,13 @@ func sendControlRequest(conn net.Conn, request string) error {
 	}
 	if strings.HasPrefix(text, "error:") {
 		return errors.New(strings.TrimSpace(text))
+	}
+	if action != "stop" {
+		var report diagnostics.Snapshot
+		if err := json.Unmarshal(data, &report); err != nil {
+			return fmt.Errorf("invalid status response: %w", err)
+		}
+		return report.Print(os.Stdout, action)
 	}
 	fmt.Print(text)
 	return nil
@@ -180,22 +195,24 @@ func (w *backgroundWorker) serve() {
 				action = fields[0]
 			}
 			switch action {
-			case "status":
-				state := "starting"
+			case "status", "status-json", "doctor":
+				report := w.base
+				report.Uptime = int64(time.Since(w.started) / time.Second)
+				report.State = "starting"
 				if w.ready.Load() {
-					state = "running"
+					report.State = "running"
 				}
 				select {
 				case <-w.stop:
-					state = "stopping"
+					report.State = "stopping"
 				default:
 				}
-				fmt.Fprintf(conn, "Background proxy is %s (%s).\n", state, w.status)
-				if state == "running" && w.tunnelStatus != nil {
-					if details := w.tunnelStatus(); details != "" {
-						fmt.Fprintln(conn, details)
-					}
+				if report.State == "running" && w.collect != nil {
+					w.collect(&report, action == "doctor")
+				} else if action == "doctor" {
+					report.Add("后台服务", "FAIL", report.State+"，请稍后重试或查看 sconnect logs")
 				}
+				_ = json.NewEncoder(conn).Encode(report)
 			case "stop":
 				w.stopOnce.Do(func() { close(w.stop); w.startup.Close() })
 				<-w.done
@@ -236,12 +253,12 @@ func Stop() <-chan struct{} {
 }
 
 // NotifyReady informs the launcher that the background proxy is up.
-func NotifyReady(status func() string) error {
+func NotifyReady(status diagnostics.Collect) error {
 	if worker == nil {
 		return nil
 	}
 	defer worker.startup.Close()
-	worker.tunnelStatus = status
+	worker.collect = status
 	worker.ready.Store(true)
 	return worker.startup.events.Encode(startupEvent{PID: os.Getpid()})
 }
@@ -262,4 +279,11 @@ func Complete(result string) {
 		w.cleanup()
 	}
 	w.lock.Close()
+}
+
+func stopped(action string) error {
+	if action == "doctor" {
+		return ErrStopped
+	}
+	return (diagnostics.Snapshot{State: "stopped"}).Print(os.Stdout, action)
 }

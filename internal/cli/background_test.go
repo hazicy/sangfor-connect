@@ -16,6 +16,7 @@ import (
 	"github.com/hazicy/sangfor-connect/internal/app"
 	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/daemon"
+	"github.com/hazicy/sangfor-connect/internal/diagnostics"
 )
 
 // This helper is re-executed in a separate session, without making VPN calls.
@@ -32,7 +33,12 @@ func TestWorkerProcess(t *testing.T) {
 	if conf.ServerAddress != "gateway.example" || conf.Password != "only-through-socket" || os.Getenv("SCONNECT_PASSWORD") != "" {
 		t.Fatal("worker configuration")
 	}
-	if err := daemon.NotifyReady(func() string { return "L3 tunnel: idle" }); err != nil {
+	if err := daemon.NotifyReady(func(s *diagnostics.Snapshot, doctor bool) {
+		s.Tunnel = "idle"
+		if doctor {
+			s.Add("test", "OK", "active")
+		}
+	}); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -110,6 +116,11 @@ func testLifecycle(t *testing.T, launchd bool) {
 		}
 		if err := daemon.Control(dir, "status"); err != nil {
 			t.Fatal(err)
+		}
+		for _, action := range []string{"status-json", "doctor"} {
+			if err := daemon.Control(dir, action); err != nil {
+				t.Fatal(err)
+			}
 		}
 		err := daemon.Control(dir, "stop")
 		if (err != nil) != fail || (fail && !strings.Contains(err.Error(), "unconfirmed")) {

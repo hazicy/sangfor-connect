@@ -10,6 +10,7 @@ import (
 	"github.com/containers/winquit/pkg/winquit"
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/internal/config"
+	"github.com/hazicy/sangfor-connect/internal/diagnostics"
 	"github.com/hazicy/sangfor-connect/internal/hook"
 	"github.com/hazicy/sangfor-connect/internal/keylog"
 	"github.com/hazicy/sangfor-connect/internal/log"
@@ -21,7 +22,7 @@ type Hooks struct {
 	Version     string
 	Challenge   authchallenge.Handler
 	Stop        <-chan struct{}
-	NotifyReady func(func() string) error
+	NotifyReady func(diagnostics.Collect) error
 	Complete    func(string)
 }
 
@@ -97,10 +98,11 @@ func Run(conf config.Config, hooks Hooks) (code int) {
 		return 1
 	}
 
+	meter := &underlay.Meter{Dialer: underlayDialer}
 	vpnClient, handle, err := provider.Connect(shutdown, &conf, ConnectDeps{
 		OnFailure:       fail,
 		Challenge:       hooks.Challenge,
-		UnderlayDialer:  underlayDialer,
+		UnderlayDialer:  meter,
 		TLSKeyLogWriter: tlsKeyLogWriter,
 	})
 	defer func() {
@@ -133,16 +135,14 @@ func Run(conf config.Config, hooks Hooks) (code int) {
 	}
 	log.Info("VPN client started")
 	hook.RegisterTerminalFunc("CloseVPNClient", func(context.Context) error { vpnClient.Close(); return nil })
-	if err := startNetwork(shutdown, conf, provider, vpnClient, underlayDialer.DialContext, fail); err != nil {
+	var probes networkProbes
+	if err := startNetwork(shutdown, conf, provider, vpnClient, underlayDialer.DialContext, fail, &probes); err != nil {
 		log.Errorf("Startup failed: %v", err)
 		return 1
 	}
 
 	if shutdown.Err() == nil && hooks.NotifyReady != nil {
-		var status func() string
-		if reporter, ok := vpnClient.(interface{ TunnelStatus() string }); ok {
-			status = reporter.TunnelStatus
-		}
+		status := probes.collector(vpnClient, meter, conf.TCPTunnelMode)
 		if err := hooks.NotifyReady(status); err != nil {
 			log.Warnf("Startup terminal disconnected: %v", err)
 			fail(err)

@@ -20,6 +20,11 @@ func (c *Client) sessionSID() (string, error) {
 func (c *Client) setSessionSID(sid string, err error) {
 	c.sessionMu.Lock()
 	c.SID, c.sessionErr = sid, err
+	if err == nil {
+		c.lastSessionCheck = time.Now().Unix()
+	} else {
+		c.lastSessionCheck = -1
+	}
 	c.sessionMu.Unlock()
 }
 
@@ -74,4 +79,10 @@ func (c *Client) invalidateSession(err error) {
 	if c.onFailure != nil {
 		c.onFailure(err)
 	}
+}
+
+func (c *Client) LastSessionCheck() int64 {
+	c.sessionMu.RLock()
+	defer c.sessionMu.RUnlock()
+	return c.lastSessionCheck
 }

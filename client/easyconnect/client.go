@@ -120,6 +120,8 @@ type Client struct {
 	graphCodeFile      string
 	challengeHandler   authchallenge.Handler
 	status             atomic.Value
+	reconnects         atomic.Uint64
+	lastSessionCheck   atomic.Int64
 	tunnelState        func(string)
 }
 
@@ -159,7 +161,13 @@ func NewClient(options Options) *Client {
 	}
 	if options.TunnelState != nil {
 		report := options.TunnelState
-		c.tunnelState = func(state string) { c.status.Store(state); report(state) }
+		c.tunnelState = func(state string) {
+			previous, _ := c.status.Swap(state).(string)
+			if previous == "reconnecting" && state == "connected" {
+				c.reconnects.Add(1)
+			}
+			report(state)
+		}
 	}
 	c.setHTTPTransport(&tls.Config{InsecureSkipVerify: true})
 	return c
@@ -717,3 +725,8 @@ func (c *Client) adoptTwfID(twfID string) {
 }
 
 func (c *Client) TunnelStatus() string { state, _ := c.status.Load().(string); return state }
+
+func (c *Client) TunnelSummary() (string, uint64, string) {
+	return c.TunnelStatus(), c.reconnects.Load(), ""
+}
+func (c *Client) LastSessionCheck() int64 { return c.lastSessionCheck.Load() }

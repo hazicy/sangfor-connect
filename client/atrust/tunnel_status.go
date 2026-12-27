@@ -49,17 +49,25 @@ func (t *L3Tunnel) disconnected(group string, conn *l3TunnelConn, reason string)
 
 // TunnelStatus reports each active node group independently.
 func (c *Client) TunnelStatus() string {
+	state, _, details := c.TunnelSummary()
+	if details == "" && state != "" {
+		return "L3 tunnel: " + state
+	}
+	return details
+}
+
+func (c *Client) TunnelSummary() (string, uint64, string) {
 	c.l3TunnelMu.Lock()
 	t := c.l3Tunnel
 	c.l3TunnelMu.Unlock()
 	if t == nil {
-		return ""
+		return "", 0, ""
 	}
 	t.connsMu.Lock()
 	defer t.connsMu.Unlock()
 	select {
 	case <-t.closeCh:
-		return "L3 tunnel: stopped"
+		return "stopped", 0, ""
 	default:
 	}
 	groups := make(map[string]string)
@@ -79,11 +87,20 @@ func (c *Client) TunnelStatus() string {
 		}
 	}
 	if len(groups) == 0 {
-		return "L3 tunnel: idle"
+		return "idle", 0, ""
 	}
+	overall := "connected"
+	var reconnects uint64
 	lines := make([]string, 0, len(groups))
 	for group, state := range groups {
 		h := t.history[group]
+		reconnects += uint64(h.reconnects)
+		if state != "connected" {
+			overall = "degraded"
+			if len(groups) == 1 {
+				overall = state
+			}
+		}
 		line := fmt.Sprintf("L3 tunnel [%s]: %s | reconnects: %d", group, state, h.reconnects)
 		if conn := t.conns[group]; conn != nil {
 			h.lastRX = max(h.lastRX, conn.metrics.lastRX.Load())
@@ -100,8 +117,5 @@ func (c *Client) TunnelStatus() string {
 		lines = append(lines, line)
 	}
 	sort.Strings(lines)
-	if ip, err := c.IP(); err == nil {
-		lines = append(lines, "Virtual IP: "+ip.String())
-	}
-	return strings.Join(lines, "\n")
+	return overall, reconnects, strings.Join(lines, "\n")
 }

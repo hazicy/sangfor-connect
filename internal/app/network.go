@@ -20,7 +20,7 @@ import (
 	"go4.org/netipx"
 )
 
-func startNetwork(shutdown context.Context, conf config.Config, provider Provider, vpnClient client.Client, direct client.DialContextFunc, fail func(error)) error {
+func startNetwork(shutdown context.Context, conf config.Config, provider Provider, vpnClient client.Client, direct client.DialContextFunc, fail func(error), probes *networkProbes) error {
 	ipResources, err := vpnClient.IPResources()
 	if err != nil && !conf.DisableServerConfig {
 		log.Warn("No IP resources")
@@ -62,6 +62,9 @@ func startNetwork(shutdown context.Context, conf config.Config, provider Provide
 		useRemoteDNS,
 	)
 	if useRemoteDNS {
+		probes.dns = remoteDNSServer
+		probes.domain = probeDomain(domainResources)
+		probes.stack = vpnStack
 		var wait func(context.Context) bool
 		if recovery, ok := vpnClient.(interface {
 			WaitForDNSRecovery(context.Context, net.IP) bool
@@ -120,7 +123,7 @@ func startNetwork(shutdown context.Context, conf config.Config, provider Provide
 			}
 		}
 	}
-	if err := startProxies(conf, vpnDialer, vpnResolver, vpnStack, fail); err != nil {
+	if err := startProxies(conf, vpnDialer, vpnResolver, vpnStack, fail, probes); err != nil {
 		return err
 	}
 	if hijack && shutdown.Err() == nil {
@@ -178,13 +181,14 @@ func listenProxy(bind string) (net.Listener, error) {
 	return net.Listen("tcp", bind)
 }
 
-func startProxies(conf config.Config, vpnDialer *dial.Dialer, vpnResolver *resolve.Resolver, vpnStack stack.Stack, fail func(error)) error {
+func startProxies(conf config.Config, vpnDialer *dial.Dialer, vpnResolver *resolve.Resolver, vpnStack stack.Stack, fail func(error), probes *networkProbes) error {
 	var err error
 	if conf.SocksBind != "" {
 		l, err := listenProxy(conf.SocksBind)
 		if err != nil {
 			return fmt.Errorf("SOCKS5: %w", err)
 		}
+		probes.socks = l.Addr().String()
 		go service.NewSocks5Server(l, vpnDialer, vpnResolver, conf.SocksUser, conf.SocksPasswd)()
 	}
 	if conf.HTTPBind != "" {
@@ -192,6 +196,7 @@ func startProxies(conf config.Config, vpnDialer *dial.Dialer, vpnResolver *resol
 		if err != nil {
 			return fmt.Errorf("HTTP: %w", err)
 		}
+		probes.http = l.Addr().String()
 		go service.NewHTTPProxyServer(l, vpnDialer)()
 	}
 	if conf.ShadowsocksURL != "" {

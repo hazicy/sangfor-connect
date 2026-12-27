@@ -62,9 +62,10 @@ type Client struct {
 	ConnectionID string
 	SignKey      string
 
-	sessionMu   sync.RWMutex
-	sessionErr  error
-	refreshDone chan struct{}
+	sessionMu        sync.RWMutex
+	sessionErr       error
+	lastSessionCheck int64
+	refreshDone      chan struct{}
 
 	serverAddress   string
 	ipResources     []client.IPResource

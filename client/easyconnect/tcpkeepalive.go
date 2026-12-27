@@ -17,6 +17,9 @@ const (
 // waiting for TCP's default 2-hour timeout. The probe is a zero-length ACK,
 // so it neither carries protocol data nor risks the session.
 func tuneTunnelSocket(conn net.Conn) {
+	if wrapped, ok := conn.(interface{ Unwrap() net.Conn }); ok {
+		conn = wrapped.Unwrap()
+	}
 	tcp, ok := conn.(*net.TCPConn)
 	if !ok {
 		return

@@ -214,8 +214,7 @@ func Control(dir, action string) error {
 	f, err := takeLock(dir, "background.lock")
 	if err == nil {
 		f.Close()
-		fmt.Println("Background proxy is not running. Run \"sconnect start\" to start it.")
-		return nil
+		return stopped(action)
 	}
 	if !isLockBusy(err) {
 		return err
@@ -233,5 +232,5 @@ func Control(dir, action string) error {
 		return fmt.Errorf("background service is starting or stopping: %w", err)
 	}
 	defer conn.Close()
-	return sendControlRequest(conn, ep.Token+" "+action)
+	return sendControlRequest(conn, ep.Token, action)
 }

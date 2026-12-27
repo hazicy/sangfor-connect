@@ -26,7 +26,7 @@ Unified **aTrust** & **EasyConnect** · Local proxies, split DNS, and built-in b
 | **Dual Protocol** | One CLI and configuration model for both **aTrust** and **EasyConnect**, with protocol-isolated session caches and clean logout. |
 | **Native Device Identity** | Aligns device ID, burned-in hardware MACs, process identity, and endpoint environment reporting with official clients to avoid repeated re-verification. |
 | **Rich Authentication** | Supports password, SMS code, graphical captcha, TOTP, CAS, OAuth2, client certificates (EasyConnect), and trusted device management. |
-| **Built-in Daemon** | Simple `configure / start / status / stop / logs / logout` lifecycle across macOS (LaunchAgent), Linux, and Windows. |
+| **Built-in Daemon** | Simple `configure / start / status / doctor / stop / logs / logout` lifecycle across macOS (LaunchAgent), Linux, and Windows. |
 | **Flexible Proxying** | Exposes **SOCKS5** and **HTTP** proxies out of the box, plus **Shadowsocks**, TCP/UDP port forwarding, split DNS, and experimental TUN mode. |
 | **Resilient Tunnels** | Handles network change detection, 30s L3 frame deadlines, automatic multi-node speed testing, and leak-free internal DNS retry. |
 
@@ -174,11 +174,15 @@ rules:
 | :--- | :--- |
 | `sconnect configure` | Save default VPN profile (protocol, server, domain, username, etc.) |
 | `sconnect start` | Start the VPN proxy in the background |
-| `sconnect status` | Show background proxy and per-node-group tunnel status |
+| `sconnect status` | Show the background worker, gateway, virtual IP, interface, uptime, reconnects and VPN traffic |
+| `sconnect status --json` | Read the same snapshot as JSON, with seconds and bytes |
+| `sconnect doctor` | Check gateway TCP connectivity, tunnel state, VPN DNS and local proxy handshakes |
 | `sconnect logs` | Show recent background proxy logs |
 | `sconnect stop` | Stop the proxy and log out (use `--keep-session` to retain session) |
 | `sconnect logout` | Log out the saved session (auto-detects protocol) |
 | `sconnect --help` | Show common options (`--help-all` for all advanced & debug flags) |
+
+Traffic counters include VPN handshakes and keepalives, exclude direct proxy traffic and reset on restart. `doctor` queries a concrete VPN domain when available, otherwise it checks the DNS root NS records. It reports the last known session state without refreshing credentials. A failed check or stopped worker returns a nonzero exit code.
 
 > Passing flags without a subcommand (e.g., `sconnect --protocol atrust ...`) runs `sconnect` in the foreground.
 

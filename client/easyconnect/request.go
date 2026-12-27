@@ -17,6 +17,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/internal/log"
@@ -354,6 +355,7 @@ func (c *Client) requestUpdateSession(ctx context.Context) error {
 		return fmt.Errorf("update_session: unexpected reply message=%q error_code=%q", reply.Message, reply.ErrorCode)
 	}
 	c.adoptTwfID(reply.TwfID)
+	c.lastSessionCheck.Store(time.Now().Unix())
 	return nil
 }
 

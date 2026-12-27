@@ -138,3 +138,14 @@ func TestInitialDialBoundedAndCancelable(t *testing.T) {
 		}
 	})
 }
+
+func TestTunnelSummaryCountsRecoveries(t *testing.T) {
+	c := NewClient(Options{TunnelState: func(string) {}})
+	defer c.Close()
+	for _, state := range []string{"connected", "reconnecting", "reconnecting", "connected", "connected"} {
+		c.tunnelState(state)
+	}
+	if state, n, _ := c.TunnelSummary(); state != "connected" || n != 1 {
+		t.Fatalf("state=%s reconnects=%d", state, n)
+	}
+}
