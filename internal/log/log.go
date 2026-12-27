@@ -11,7 +11,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"golang.org/x/term"
+	"github.com/hazicy/sangfor-connect/internal/terminal"
 )
 
 // Level represents the severity of a log entry.
@@ -55,17 +55,6 @@ func DebugEnabled() bool {
 	return debug.Load()
 }
 
-func shouldColor(w io.Writer) bool {
-	if os.Getenv("NO_COLOR") != "" || os.Getenv("TERM") == "dumb" {
-		return false
-	}
-	f, ok := w.(*os.File)
-	if !ok {
-		return false
-	}
-	return term.IsTerminal(int(f.Fd()))
-}
-
 func levelTag(level Level, color bool) string {
 	var tag, ansi string
 	switch level {
@@ -87,7 +76,7 @@ func levelTag(level Level, color bool) string {
 func output(level Level, msg string) {
 	msg = strings.TrimRight(msg, "\r\n")
 	w := stdlog.Writer()
-	color := shouldColor(w)
+	color := terminal.ColorEnabled(w)
 	ts := time.Now().Format("2006-01-02 15:04:05")
 	var line string
 	if color {
@@ -200,7 +189,7 @@ func NewLogger(prefix string) *stdlog.Logger {
 
 // ColorizeLine highlights a plain-text log line when w is a color-capable terminal.
 func ColorizeLine(w io.Writer, line string) string {
-	if !shouldColor(w) {
+	if !terminal.ColorEnabled(w) {
 		return line
 	}
 	return colorizePlainLine(line)

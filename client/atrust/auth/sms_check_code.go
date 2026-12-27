@@ -48,7 +48,7 @@ func (s *Session) loginAuthSmsCheckCode(phone, loginDomain, graphCodeFile string
 
 	challenge := authchallenge.CodeChallenge{
 		Kind:    authchallenge.CodeSMS,
-		Message: "Please enter the SMS verification code:",
+		Message: "短信验证码：",
 	}
 	response, err := s.challengeHandler.HandleCodeChallenge(challenge)
 	if err != nil {

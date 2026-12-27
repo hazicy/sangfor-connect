@@ -16,7 +16,7 @@ const captchaPageHTML = `<!DOCTYPE html>
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>zju-connect 验证码</title>
+<title>sconnect 验证码</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; }
   body {
@@ -133,7 +133,7 @@ var isSubmitting = false;
 
 var I18N = {
   zh: {
-    title: 'zju-connect 验证码',
+    title: 'sconnect 验证码',
     heading: '请按顺序点击图中指定的文字',
     hint: '在验证码图片上依次点击对应文字的位置',
     undo: '撤销上一个', clear: '全部清除',
@@ -146,7 +146,7 @@ var I18N = {
     debugSummary: '调试信息'
   },
   en: {
-    title: 'zju-connect Captcha',
+    title: 'sconnect Captcha',
     heading: 'Click the specified characters in order',
     hint: 'Click the matching characters on the captcha image in sequence.',
     undo: 'Undo', clear: 'Clear',
@@ -350,7 +350,7 @@ func serveCaptchaInBrowser(imgData []byte, timeout time.Duration, output io.Writ
 	go srv.Serve(listener)
 
 	addr := fmt.Sprintf("http://%s", listener.Addr().String())
-	_, _ = fmt.Fprintf(output, "Captcha server started at %s\n", addr)
+	_, _ = fmt.Fprintf(output, "请在浏览器中完成点选验证：%s\n", addr)
 
 	openBrowser(addr, output)
 
@@ -375,10 +375,10 @@ func openBrowser(url string, output io.Writer) {
 	case "windows":
 		cmd = exec.Command("cmd", "/c", "start", url)
 	default:
-		_, _ = fmt.Fprintf(output, "Unsupported platform for auto-opening browser, please visit: %s\n", url)
+		_, _ = fmt.Fprintf(output, "请手动打开 %s\n", url)
 		return
 	}
 	if err := cmd.Start(); err != nil {
-		_, _ = fmt.Fprintf(output, "Failed to open browser: %v. Please visit: %s\n", err, url)
+		_, _ = fmt.Fprintf(output, "无法打开浏览器（%v），请手动打开 %s\n", err, url)
 	}
 }

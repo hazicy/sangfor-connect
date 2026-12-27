@@ -183,7 +183,7 @@ func (c *Client) loginAuthAndPsw(graphCodeFile string) error {
 		challenge := authchallenge.TextCaptchaChallenge{
 			Image:      captchaImage,
 			OutputPath: graphCodeFile,
-			Message:    "Please enter rand code:",
+			Message:    "图形验证码：",
 		}
 		captchaResponse, err := c.challengeHandler.HandleTextCaptcha(challenge)
 		if err != nil {

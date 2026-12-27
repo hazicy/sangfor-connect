@@ -19,6 +19,7 @@ import (
 	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/diagnostics"
+	"github.com/hazicy/sangfor-connect/internal/terminal"
 )
 
 const envPrefix = "SCONNECT_"
@@ -41,19 +42,19 @@ func awaitReady(conn net.Conn, logPath string, cfg config.Config) error {
 	for {
 		var event startupEvent
 		if err := decoder.Decode(&event); err != nil {
-			return fmt.Errorf("background startup failed (run \"sconnect logs\" or check %s): %w", logPath, err)
+			return fmt.Errorf("后台启动失败，请运行 sconnect logs 或查看 %s：%w", logPath, err)
 		}
 		switch {
 		case event.PID > 1:
-			fmt.Printf("Proxy started in background (PID %d).\n", event.PID)
+			fmt.Printf("%s（PID %d）\n", terminal.Success.Text(os.Stdout, "后台代理已启动"), event.PID)
 			if cfg.SocksBind != "" {
 				fmt.Printf("  SOCKS5: %s\n", cfg.SocksBind)
 			}
 			if cfg.HTTPBind != "" {
 				fmt.Printf("  HTTP:   %s\n", cfg.HTTPBind)
 			}
-			fmt.Printf("  Log:    %s\n", logPath)
-			fmt.Println("Use \"sconnect status\", \"sconnect logs\", or \"sconnect stop\" to manage it.")
+			fmt.Printf("  日志：  %s\n", logPath)
+			fmt.Println("查看状态  sconnect status    查看日志  sconnect logs    断开  sconnect stop")
 			return nil
 		case event.Password:
 			password, err := authchallenge.PromptPassword()
@@ -72,7 +73,7 @@ func awaitReady(conn net.Conn, logPath string, cfg config.Config) error {
 				return err
 			}
 		default:
-			fmt.Fprint(os.Stderr, event.Prompt)
+			fmt.Fprint(os.Stderr, terminal.Prompt.Text(os.Stderr, event.Prompt))
 		}
 	}
 }
@@ -160,7 +161,7 @@ func sendControlRequest(conn net.Conn, token, action string) error {
 		}
 		return report.Print(os.Stdout, action)
 	}
-	fmt.Print(text)
+	fmt.Println(terminal.Success.Text(os.Stdout, strings.TrimSuffix(text, "\n")))
 	return nil
 }
 

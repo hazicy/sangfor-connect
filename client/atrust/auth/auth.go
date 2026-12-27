@@ -263,7 +263,7 @@ func (s *Session) withGraphCheckCode(process func(string) (int, error), graphCod
 		captchaResponse, err := s.challengeHandler.HandleClickCaptcha(authchallenge.ClickCaptchaChallenge{
 			Image:      imgData,
 			OutputPath: graphCodeFile,
-			Message:    "Please enter the graph check code JSON:",
+			Message:    "点击坐标（JSON）：",
 		})
 		if err != nil {
 			return fmt.Errorf("complete aTrust captcha challenge: %w", err)

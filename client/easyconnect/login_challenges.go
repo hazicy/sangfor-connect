@@ -139,7 +139,7 @@ func (c *Client) loginSMS() error {
 
 	codeResponse, err := c.challengeHandler.HandleCodeChallenge(authchallenge.CodeChallenge{
 		Kind:    authchallenge.CodeSMS,
-		Message: "Please enter your SMS code:",
+		Message: "短信验证码：",
 	})
 	if err != nil {
 		return fmt.Errorf("complete EasyConnect SMS challenge: %w", err)
@@ -192,7 +192,7 @@ func (c *Client) loginTOTP() error {
 	if c.totpSecret == "" {
 		challenge := authchallenge.CodeChallenge{
 			Kind:    authchallenge.CodeTOTP,
-			Message: "Please enter your TOTP code:",
+			Message: "动态口令（TOTP）：",
 		}
 		var response authchallenge.CodeResponse
 		response, err = c.challengeHandler.HandleCodeChallenge(challenge)

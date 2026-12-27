@@ -9,6 +9,7 @@ import (
 	"sync"
 
 	"github.com/hazicy/sangfor-connect/internal/config"
+	"github.com/hazicy/sangfor-connect/internal/terminal"
 	"github.com/hazicy/sangfor-connect/internal/underlay"
 )
 
@@ -18,7 +19,7 @@ func proxyBinding(bind *string, lan bool, port int, override bool) error {
 	}
 	if *bind == "" {
 		if override {
-			return fmt.Errorf("cannot set port on a disabled listener")
+			return fmt.Errorf("代理已禁用，无法设置端口")
 		}
 		return nil
 	}
@@ -28,7 +29,7 @@ func proxyBinding(bind *string, lan bool, port int, override bool) error {
 	}
 	if override {
 		if port < 1 || port > 65535 {
-			return fmt.Errorf("invalid port %d", port)
+			return fmt.Errorf("端口 %d 无效，请输入 1–65535", port)
 		}
 		p = strconv.Itoa(port)
 	}
@@ -51,11 +52,11 @@ func printProxyAddresses(out io.Writer, cfg config.Config) {
 			continue
 		}
 		if proxy.name == "HTTP" || cfg.SocksUser == "" || cfg.SocksPasswd == "" {
-			fmt.Fprintf(out, "Warning: %s is unauthenticated on all interfaces. Restrict access with a firewall.\n", proxy.name)
+			fmt.Fprintf(out, "%s%s 在所有网卡上开放且无需认证，请用防火墙限制访问。\n", terminal.Warning.Text(out, "注意："), proxy.name)
 		}
 		name, ip := lan()
 		if ip != "" {
-			fmt.Fprintf(out, "  %s LAN (%s): %s\n", proxy.name, name, net.JoinHostPort(ip, port))
+			fmt.Fprintf(out, "  %s 局域网地址（%s）：%s\n", proxy.name, name, net.JoinHostPort(ip, port))
 		}
 	}
 }

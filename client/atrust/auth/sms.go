@@ -266,7 +266,7 @@ func (s *Session) smsCheckCode(step authStep) (authStep, error) {
 
 	challenge := authchallenge.CodeChallenge{
 		Kind:                 authchallenge.CodeSMS,
-		Message:              "Please enter the SMS verification code:",
+		Message:              "短信验证码：",
 		CanSkipSecondaryAuth: true,
 	}
 	response, err := s.challengeHandler.HandleCodeChallenge(challenge)

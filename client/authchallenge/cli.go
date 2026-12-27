@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hazicy/sangfor-connect/internal/terminal"
 	"golang.org/x/term"
 )
 
@@ -18,10 +19,10 @@ import (
 func PromptPassword() (string, error) {
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
-		return "", errors.New("a terminal is required for the VPN password (or set SCONNECT_PASSWORD)")
+		return "", errors.New("请在终端输入密码，或设置 SCONNECT_PASSWORD")
 	}
 	for {
-		fmt.Fprint(os.Stderr, "VPN 密码 / Password: ")
+		fmt.Fprint(os.Stderr, terminal.Prompt.Text(os.Stderr, "密码（输入时不显示）："))
 		b, err := term.ReadPassword(fd)
 		fmt.Fprintln(os.Stderr)
 		if err != nil {
@@ -30,7 +31,7 @@ func PromptPassword() (string, error) {
 		if len(b) > 0 {
 			return string(b), nil
 		}
-		fmt.Fprintln(os.Stderr, "密码不能为空，请重新输入。")
+		fmt.Fprintln(os.Stderr, terminal.Warning.Text(os.Stderr, "密码不能为空，请重新输入。"))
 	}
 }
 
@@ -74,7 +75,7 @@ func (h *CLIHandler) HandleCodeChallenge(challenge CodeChallenge) (CodeResponse,
 	defer h.mu.Unlock()
 
 	if challenge.CanSkipSecondaryAuth {
-		_, _ = fmt.Fprintln(h.output, "Tips: Add prefix '$' to skip secondary authentication")
+		_, _ = fmt.Fprintln(h.output, "在验证码前加 $ 可跳过二次验证。")
 	}
 	input, err := h.readLine(challenge.Message)
 	if err != nil {
@@ -88,7 +89,7 @@ func (h *CLIHandler) HandleCodeChallenge(challenge CodeChallenge) (CodeResponse,
 		}
 	}
 	if response.Code == "" {
-		return CodeResponse{}, fmt.Errorf("authentication code is empty")
+		return CodeResponse{}, fmt.Errorf("验证码不能为空")
 	}
 	return response, nil
 }
@@ -103,13 +104,14 @@ func (h *CLIHandler) HandleTextCaptcha(challenge TextCaptchaChallenge) (TextCapt
 	if err := os.WriteFile(challenge.OutputPath, challenge.Image, 0644); err != nil {
 		return TextCaptchaResponse{}, fmt.Errorf("write captcha image: %w", err)
 	}
+	fmt.Fprintf(h.output, "请查看验证码图片：%s\n", challenge.OutputPath)
 	code, err := h.readLine(challenge.Message)
 	if err != nil {
 		return TextCaptchaResponse{}, err
 	}
 	code = strings.TrimSpace(code)
 	if code == "" {
-		return TextCaptchaResponse{}, fmt.Errorf("captcha code is empty")
+		return TextCaptchaResponse{}, fmt.Errorf("图形验证码不能为空")
 	}
 	return TextCaptchaResponse{Code: code}, nil
 }
@@ -124,6 +126,7 @@ func (h *CLIHandler) HandleClickCaptcha(challenge ClickCaptchaChallenge) (ClickC
 	if err := os.WriteFile(challenge.OutputPath, challenge.Image, 0644); err != nil {
 		return ClickCaptchaResponse{}, fmt.Errorf("write captcha image: %w", err)
 	}
+	fmt.Fprintf(h.output, "请查看点选验证码：%s\n", challenge.OutputPath)
 	raw, err := h.readLine(challenge.Message)
 	if err != nil {
 		return ClickCaptchaResponse{}, err
@@ -135,7 +138,7 @@ func (h *CLIHandler) HandleExternalLogin(challenge ExternalLoginChallenge) (Exte
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	if challenge.LoginURL != "" {
-		_, _ = fmt.Fprintf(h.output, "Visit %s to login, and catch the callback url\n", challenge.LoginURL)
+		_, _ = fmt.Fprintf(h.output, "请在浏览器中打开以下链接，登录后复制跳转后的完整网址：\n%s\n", challenge.LoginURL)
 	}
 	callback, err := h.readLine(challenge.Message)
 	if err != nil {
@@ -143,15 +146,15 @@ func (h *CLIHandler) HandleExternalLogin(challenge ExternalLoginChallenge) (Exte
 	}
 	callback = strings.TrimSpace(callback)
 	if callback == "" {
-		return ExternalLoginResponse{}, fmt.Errorf("callback URL is empty")
+		return ExternalLoginResponse{}, fmt.Errorf("回调地址不能为空")
 	}
 	return ExternalLoginResponse{CallbackURL: callback}, nil
 }
 
 func (h *CLIHandler) readLine(message string) (string, error) {
 	if message != "" {
-		_, _ = fmt.Fprint(h.output, message)
-		if !strings.HasSuffix(message, " ") {
+		_, _ = fmt.Fprint(h.output, terminal.Prompt.Text(h.output, message))
+		if !strings.HasSuffix(message, " ") && !strings.HasSuffix(message, "：") {
 			_, _ = fmt.Fprint(h.output, " ")
 		}
 	}
@@ -187,7 +190,7 @@ func parseClickCaptchaResponse(raw string) (ClickCaptchaResponse, error) {
 	if json.Unmarshal([]byte(raw), &coordinates) == nil && len(coordinates) > 0 {
 		return pointsFromCoordinates(coordinates)
 	}
-	return ClickCaptchaResponse{}, fmt.Errorf("unsupported click captcha response format")
+	return ClickCaptchaResponse{}, fmt.Errorf("请用 JSON 格式输入点击坐标，例如 [[12,34],[56,78]]")
 }
 
 func pointsFromCoordinates(coordinates [][]int) (ClickCaptchaResponse, error) {

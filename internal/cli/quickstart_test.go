@@ -32,6 +32,14 @@ func TestReadSetup(t *testing.T) {
 		if err != nil || cfg.Protocol != tt.protocol || cfg.ServerPort != 8443 || cfg.Username != "user" || cfg.SocksBind != tt.bind || save != tt.save || strings.Contains(out.String(), "secret") {
 			t.Fatalf("setup %q: %v", tt.input, err)
 		}
+		for _, prompt := range []string{"选择协议 [1]：", "用户名：", "明文保存", "选择范围 [1]：", "无需认证"} {
+			if !strings.Contains(out.String(), prompt) {
+				t.Errorf("missing prompt %q", prompt)
+			}
+		}
+		if strings.Contains(out.String(), "\x1b[") {
+			t.Fatal("unexpected terminal escape in redirected setup")
+		}
 		p := profileFromConfig(cfg)
 		if save {
 			p.Password = cfg.Password

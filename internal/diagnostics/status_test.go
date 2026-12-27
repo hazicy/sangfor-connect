@@ -13,12 +13,15 @@ func TestStatusFormats(t *testing.T) {
 	if err := s.Print(&b, "status"); err != nil || !strings.Contains(b.String(), "1.5 KiB") || !strings.Contains(b.String(), "1m5s") {
 		t.Fatal(b.String(), err)
 	}
+	if !strings.Contains(b.String(), "运行中") || !strings.Contains(b.String(), "已连接") || strings.Contains(b.String(), "\x1b[") {
+		t.Fatal(b.String())
+	}
 	b.Reset()
 	if err := s.Print(&b, "status-json"); err != nil {
 		t.Fatal(err)
 	}
 	var fields map[string]any
-	if err := json.Unmarshal(b.Bytes(), &fields); err != nil || fields["state"] != "running" || fields["download_bytes"] != float64(1536) {
+	if err := json.Unmarshal(b.Bytes(), &fields); err != nil || fields["tunnel"] != "connected" || fields["state"] != "running" || fields["download_bytes"] != float64(1536) {
 		t.Fatal(b.String(), err)
 	}
 	s.Add("DNS", "SKIP", "disabled")

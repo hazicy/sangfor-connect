@@ -30,10 +30,10 @@ type collectionSpec struct {
 }
 
 var collectionSpecs = []collectionSpec{
-	{collectionTCPPortForwarding, "tcp-port-forwarding", "TCP_PORT_FORWARDING", "TCP port forwarding"},
-	{collectionUDPPortForwarding, "udp-port-forwarding", "UDP_PORT_FORWARDING", "UDP port forwarding"},
-	{collectionCustomDNS, "custom-dns", "CUSTOM_DNS", "Custom DNS lookup entries"},
-	{collectionProxyDomain, "custom-proxy-domain", "CUSTOM_PROXY_DOMAIN", "Domains which force use of the RVPN proxy"},
+	{collectionTCPPortForwarding, "tcp-port-forwarding", "TCP_PORT_FORWARDING", "TCP 端口转发"},
+	{collectionUDPPortForwarding, "udp-port-forwarding", "UDP_PORT_FORWARDING", "UDP 端口转发"},
+	{collectionCustomDNS, "custom-dns", "CUSTOM_DNS", "自定义 DNS 记录"},
+	{collectionProxyDomain, "custom-proxy-domain", "CUSTOM_PROXY_DOMAIN", "强制通过 VPN 访问的域名"},
 }
 
 type collectionValue struct {
@@ -113,7 +113,7 @@ func parsePortForwarding(network, value string) ([]config.SinglePortForwarding, 
 	for _, forwarding := range strings.Split(value, ",") {
 		addresses := strings.SplitN(forwarding, "-", 2)
 		if len(addresses) != 2 || addresses[0] == "" || addresses[1] == "" {
-			return nil, fmt.Errorf("sconnect: wrong %s port forwarding format", network)
+			return nil, fmt.Errorf("%s 端口转发格式错误", network)
 		}
 		entries = append(entries, config.SinglePortForwarding{
 			NetworkType:   network,
@@ -132,7 +132,7 @@ func parseCustomDNS(value string) ([]config.SingleCustomDNS, error) {
 	for _, entry := range strings.Split(value, ",") {
 		parts := strings.SplitN(entry, ":", 2)
 		if len(parts) != 2 || parts[0] == "" || parts[1] == "" {
-			return nil, errors.New("sconnect: wrong custom dns format")
+			return nil, errors.New("自定义 DNS 记录格式错误")
 		}
 		entries = append(entries, config.SingleCustomDNS{HostName: parts[0], IP: parts[1]})
 	}

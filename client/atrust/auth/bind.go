@@ -58,9 +58,9 @@ func (s *Session) bindAuthDevice() (authStep, error) {
 		if name == "" {
 			name = device.ID
 		}
-		fmt.Fprintf(&message, "%d) %s  os=%s  type=%s  bindTime=%s\n", i+1, name, device.OS, device.DeviceType, device.BindTime)
+		fmt.Fprintf(&message, "%d) %s  %s  %s  绑定时间 %s\n", i+1, name, device.OS, device.DeviceType, device.BindTime)
 	}
-	fmt.Fprintf(&message, "Trusted devices: %d/%d, enter %d number(s) to unbind, comma separated:", result.Data.CurBindNum, result.Data.BindNumLimit, need)
+	fmt.Fprintf(&message, "已绑定 %d 台设备，上限 %d 台。请输入要解绑的 %d 个编号，用英文逗号分隔：", result.Data.CurBindNum, result.Data.BindNumLimit, need)
 
 	response, err := s.challengeHandler.HandleCodeChallenge(authchallenge.CodeChallenge{
 		Kind:    authchallenge.CodeDevice,

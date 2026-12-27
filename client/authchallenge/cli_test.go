@@ -26,7 +26,7 @@ func TestCLIHandlerCodeChallenge(t *testing.T) {
 	if response.Code != "123456" || !response.SkipSecondaryAuth {
 		t.Fatalf("unexpected response: %+v", response)
 	}
-	if !strings.Contains(output.String(), "SMS code:") || !strings.Contains(output.String(), "prefix '$'") {
+	if !strings.Contains(output.String(), "SMS code:") || !strings.Contains(output.String(), "在验证码前加 $") {
 		t.Fatalf("unexpected output: %q", output.String())
 	}
 }

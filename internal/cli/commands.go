@@ -18,6 +18,7 @@ import (
 	"github.com/hazicy/sangfor-connect/internal/daemon"
 	"github.com/hazicy/sangfor-connect/internal/diagnostics"
 	"github.com/hazicy/sangfor-connect/internal/log"
+	"github.com/hazicy/sangfor-connect/internal/terminal"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 )
@@ -56,7 +57,7 @@ func profileFilePath() (string, error) {
 func initializeCommand(args []string) int {
 	if len(args) == 0 && interactiveStartup(term.IsTerminal(int(os.Stdin.Fd())), os.Environ()) {
 		if err := quickStart(); err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			printError(err)
 			return 1
 		}
 		return 0
@@ -71,7 +72,7 @@ func initializeCommand(args []string) int {
 			err = daemon.CheckStopped(dir)
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			printError(err)
 			return 1
 		}
 		logoutArgs := append([]string{"-logout"}, args...)
@@ -87,7 +88,7 @@ func initializeCommand(args []string) int {
 	if action == "_background" {
 		cfg, err := daemon.Initialize(args)
 		if err != nil {
-			fmt.Fprintln(os.Stderr, err)
+			printError(err)
 			return 1
 		}
 		conf = cfg
@@ -100,7 +101,7 @@ func initializeCommand(args []string) int {
 		if errors.Is(err, pflag.ErrHelp) {
 			return 0
 		}
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		printError(err)
 		return 1
 	}
 	return 0
@@ -117,7 +118,7 @@ func runCommand(action string, args []string) error {
 			return daemon.Control(dir, "status-json")
 		}
 		if len(args) != 0 {
-			return fmt.Errorf("usage: sconnect %s", action)
+			return fmt.Errorf("用法：sconnect %s", action)
 		}
 		if action == "logs" {
 			return printBackgroundLog(filepath.Join(dir, "background.log"))
@@ -129,7 +130,7 @@ func runCommand(action string, args []string) error {
 		return err
 	case "start", "configure":
 	default:
-		return fmt.Errorf("unknown command %q (run \"sconnect --help\" to see available commands)", action)
+		return fmt.Errorf("未知命令 %q，请运行 sconnect --help 查看用法", action)
 	}
 	opts, flags, err := loadCommandOptions(args, os.Environ, action)
 	if err != nil {
@@ -140,7 +141,7 @@ func runCommand(action string, args []string) error {
 		return nil
 	}
 	if flags.NArg() != 0 || opts.Logout || opts.AuthInfo || opts.TrustDevice || opts.UntrustDevice {
-		return fmt.Errorf("invalid options for %s", action)
+		return fmt.Errorf("%s 的参数无效", action)
 	}
 	cfg := opts.Config
 	path, err := profileFilePath()
@@ -149,7 +150,7 @@ func runCommand(action string, args []string) error {
 	}
 	if action == "configure" {
 		if cfg.Username == "" && cfg.ServerAddress != "" && term.IsTerminal(int(os.Stdin.Fd())) {
-			fmt.Fprint(os.Stderr, "VPN username: ")
+			fmt.Fprint(os.Stderr, terminal.Prompt.Text(os.Stderr, "用户名："))
 			line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 			if err != nil {
 				return err
@@ -157,12 +158,12 @@ func runCommand(action string, args []string) error {
 			cfg.Username = strings.TrimSpace(line)
 		}
 		if cfg.ServerAddress == "" || cfg.Username == "" {
-			return errors.New("configure requires --server and --username")
+			return errors.New("请用 --server 指定网关，用 --username 指定用户名")
 		}
 		profile := profileFromConfig(cfg)
 		save, _ := flags.GetBool("save-password")
 		if save && flags.Changed("password") {
-			return errors.New("choose either --save-password or --password")
+			return errors.New("--save-password 和 --password 只能选择一个")
 		}
 		if save {
 			profile.Password, err = authchallenge.PromptPassword()
@@ -175,14 +176,18 @@ func runCommand(action string, args []string) error {
 		if err = writeProfile(path, profile, false); err != nil {
 			return err
 		}
-		fmt.Printf("Saved VPN profile to %s\n", path)
-		fmt.Printf("  Protocol: %s\n  Server:   %s:%d\n  Username: %s\n  Password: %t\n", profile.Protocol, profile.Server, profile.Port, profile.Username, profile.Password != "")
-		fmt.Println("Next: run \"sconnect start\" to connect in the background.")
+		fmt.Println(terminal.Success.Text(os.Stdout, "配置已保存：") + path)
+		passwordStatus := "未保存"
+		if profile.Password != "" {
+			passwordStatus = terminal.Warning.Text(os.Stdout, "已明文保存")
+		}
+		fmt.Printf("  协议    %s\n  网关    %s:%d\n  用户名  %s\n  密码    %s\n", profile.Protocol, profile.Server, profile.Port, profile.Username, passwordStatus)
+		fmt.Println("运行 sconnect start 在后台连接。")
 		return nil
 	}
 	if cfg.ServerAddress == "" {
 		if cfg.Username != "" || flags.Changed("port") || flags.Changed("protocol") || flags.Changed("login-domain") || flags.Changed("auth-type") {
-			return errors.New("supply --server for a different connection, or use configure")
+			return errors.New("请用 --server 指定网关，或运行 sconnect configure 更新配置")
 		}
 		if err := applyProfile(path, &cfg); err != nil {
 			return err
@@ -208,7 +213,7 @@ func launchProxy(dir string, cfg config.Config) error {
 	if err := validateConnectConfig(cfg); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "Starting background proxy (%s -> %s:%d)...\n", cfg.Protocol, cfg.ServerAddress, cfg.ServerPort)
+	fmt.Fprintf(os.Stderr, "正在通过 %s 连接 %s:%d…\n", cfg.Protocol, cfg.ServerAddress, cfg.ServerPort)
 	if err := daemon.Launch(dir, cfg); err != nil {
 		return err
 	}
@@ -237,7 +242,7 @@ func savedProfileProtocol(path string) string {
 	return p.Protocol
 }
 
-var errNoProfile = errors.New("no saved VPN profile found; run \"sconnect configure --server <host> --username <user>\" first, or pass --server / --config")
+var errNoProfile = errors.New("未找到配置。请在终端运行 sconnect 完成首次配置，或指定 --server 或 --config")
 
 func applyProfile(path string, cfg *config.Config) error {
 	b, err := os.ReadFile(path)
@@ -252,7 +257,7 @@ func applyProfile(path string, cfg *config.Config) error {
 		return err
 	}
 	if p.Server == "" || p.Username == "" {
-		return errors.New("incomplete VPN profile, run configure again")
+		return errors.New("配置不完整，请重新运行 sconnect configure")
 	}
 	cfg.Protocol, cfg.ServerAddress, cfg.ServerPort, cfg.Username, cfg.LoginDomain, cfg.AuthType = p.Protocol, p.Server, p.Port, p.Username, p.Domain, p.AuthType
 	if cfg.Password == "" {
@@ -264,7 +269,7 @@ func applyProfile(path string, cfg *config.Config) error {
 func printBackgroundLog(path string) error {
 	f, err := os.Open(path)
 	if os.IsNotExist(err) {
-		fmt.Println("No background log yet. Run \"sconnect start\" to start the proxy.")
+		fmt.Println("暂无后台日志。运行 sconnect start 启动代理。")
 		return nil
 	}
 	if err != nil {

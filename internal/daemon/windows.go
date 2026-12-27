@@ -59,7 +59,7 @@ func isLockBusy(err error) bool {
 func CheckStopped(dir string) error {
 	f, err := takeLock(dir, "background.lock")
 	if isLockBusy(err) {
-		return errors.New("background proxy is already starting or running (run \"sconnect status\" or \"sconnect stop\")")
+		return errors.New("后台代理正在启动或已运行。请用 sconnect status 查看状态，或用 sconnect stop 停止代理。")
 	}
 	if err != nil {
 		return err

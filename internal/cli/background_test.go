@@ -127,7 +127,7 @@ func testLifecycle(t *testing.T, launchd bool) {
 			}
 		}
 		err := daemon.Control(dir, "stop")
-		if (err != nil) != fail || (fail && !strings.Contains(err.Error(), "unconfirmed")) {
+		if (err != nil) != fail || (fail && !strings.Contains(err.Error(), "无法确认")) {
 			t.Fatalf("stop: %v", err)
 		}
 		deadline := time.Now().Add(time.Second)

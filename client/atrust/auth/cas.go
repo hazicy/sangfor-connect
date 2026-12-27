@@ -56,7 +56,7 @@ func (s *Session) interactiveCas(loginURL string) (string, error) {
 	response, err := s.challengeHandler.HandleExternalLogin(authchallenge.ExternalLoginChallenge{
 		Kind:     authchallenge.ExternalLoginCAS,
 		LoginURL: loginURL,
-		Message:  "Please enter the callback url:",
+		Message:  "回调地址：",
 	})
 	if err != nil {
 		return "", err

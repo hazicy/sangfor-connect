@@ -161,13 +161,13 @@ func (h *SessionHandle) Finish(cfg config.Config) bool {
 func (h *SessionHandle) StopResult(cfg config.Config, ok bool) string {
 	switch {
 	case !ok:
-		return fmt.Sprintf("error: proxy stopped, but %s logout is unconfirmed (run \"sconnect logout\" to retry).", cfg.Protocol)
+		return fmt.Sprintf("error: 代理已停止，但无法确认 %s 是否已退出。请运行 sconnect logout 重试。", cfg.Protocol)
 	case h == nil || !h.Saved():
-		return "Background proxy stopped."
+		return "后台代理已停止。"
 	case cfg.KeepSession:
-		return fmt.Sprintf("Background proxy stopped (%s session kept; run \"sconnect logout\" to end it).", cfg.Protocol)
+		return fmt.Sprintf("后台代理已停止，已保留 %s 会话。运行 sconnect logout 可退出登录。", cfg.Protocol)
 	default:
-		return fmt.Sprintf("Background proxy stopped and %s session logged out.", cfg.Protocol)
+		return fmt.Sprintf("后台代理已停止，已退出 %s。", cfg.Protocol)
 	}
 }
 
