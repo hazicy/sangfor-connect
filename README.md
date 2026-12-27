@@ -2,14 +2,9 @@
 
 <h1><img src="docs/sconnect.svg" width="320" alt="sconnect"></h1>
 
-**深信服 aTrust 与 EasyConnect 命令行客户端**
+深信服 **aTrust** 与 **EasyConnect** 命令行客户端，提供本地 SOCKS5 和 HTTP 代理。
 
-[![Release](https://img.shields.io/github/v/release/hazicy/sangfor-connect?style=flat-square&color=blue)](https://github.com/hazicy/sangfor-connect/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/hazicy/sangfor-connect/build.yml?style=flat-square)](https://github.com/hazicy/sangfor-connect/actions/workflows/build.yml)
-
-[English](README_en.md) · [手动下载](https://github.com/hazicy/sangfor-connect/releases) · [Docker Compose](docker-compose.yml)
-
-通过本地 SOCKS5 或 HTTP 代理访问公司或校园内网。
+[![Release](https://img.shields.io/github/v/release/hazicy/sangfor-connect?style=flat-square&color=blue)](https://github.com/hazicy/sangfor-connect/releases) [![Build](https://img.shields.io/github/actions/workflow/status/hazicy/sangfor-connect/build.yml?style=flat-square)](https://github.com/hazicy/sangfor-connect/actions/workflows/build.yml) &nbsp; [English](README_en.md) · [手动下载](https://github.com/hazicy/sangfor-connect/releases) · [Docker Compose](docker-compose.yml)
 
 <img src="docs/demo.gif" width="640" alt="运行 sconnect，选择 aTrust、输入网关和用户名，再选择仅本机代理">
 

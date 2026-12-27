@@ -2,14 +2,9 @@
 
 <h1><img src="docs/sconnect.svg" width="320" alt="sconnect"></h1>
 
-**A command-line client for Sangfor aTrust and EasyConnect**
+A CLI for Sangfor **aTrust** and **EasyConnect** with local SOCKS5 and HTTP proxies.
 
-[![Release](https://img.shields.io/github/v/release/hazicy/sangfor-connect?style=flat-square&color=blue)](https://github.com/hazicy/sangfor-connect/releases)
-[![Build](https://img.shields.io/github/actions/workflow/status/hazicy/sangfor-connect/build.yml?style=flat-square)](https://github.com/hazicy/sangfor-connect/actions/workflows/build.yml)
-
-[简体中文](README.md) · [Manual download](https://github.com/hazicy/sangfor-connect/releases) · [Docker Compose](docker-compose.yml)
-
-Access your workplace or campus network through a local SOCKS5 or HTTP proxy.
+[![Release](https://img.shields.io/github/v/release/hazicy/sangfor-connect?style=flat-square&color=blue)](https://github.com/hazicy/sangfor-connect/releases) [![Build](https://img.shields.io/github/actions/workflow/status/hazicy/sangfor-connect/build.yml?style=flat-square)](https://github.com/hazicy/sangfor-connect/actions/workflows/build.yml) &nbsp; [简体中文](README.md) · [Manual download](https://github.com/hazicy/sangfor-connect/releases) · [Docker Compose](docker-compose.yml)
 
 <img src="docs/demo.gif" width="640" alt="Running sconnect, selecting aTrust, entering a gateway and username, and choosing a local-only proxy">
 
