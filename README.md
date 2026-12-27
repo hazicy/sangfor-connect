@@ -4,7 +4,7 @@
 
 深信服 **aTrust** 与 **EasyConnect** 命令行客户端，提供本地 SOCKS5 和 HTTP 代理。
 
-[![Release](https://img.shields.io/github/v/release/hazicy/sangfor-connect?style=flat-square&color=blue)](https://github.com/hazicy/sangfor-connect/releases) [![Build](https://img.shields.io/github/actions/workflow/status/hazicy/sangfor-connect/build.yml?style=flat-square)](https://github.com/hazicy/sangfor-connect/actions/workflows/build.yml) &nbsp; [English](README_en.md) · [手动下载](https://github.com/hazicy/sangfor-connect/releases) · [Docker Compose](docker-compose.yml)
+[![Release](https://img.shields.io/github/v/release/hazicy/sangfor-connect?style=flat-square&color=blue)](https://github.com/hazicy/sangfor-connect/releases) [![Build](https://img.shields.io/github/actions/workflow/status/hazicy/sangfor-connect/build.yml?style=flat-square)](https://github.com/hazicy/sangfor-connect/actions/workflows/build.yml) [![English](https://img.shields.io/badge/English-555555?style=flat-square)](README_en.md) [![手动下载](https://img.shields.io/badge/%E6%89%8B%E5%8A%A8%E4%B8%8B%E8%BD%BD-555555?style=flat-square)](https://github.com/hazicy/sangfor-connect/releases) [![Docker Compose](https://img.shields.io/badge/Docker%20Compose-555555?style=flat-square)](docker-compose.yml)
 
 <img src="docs/demo.gif" width="640" alt="运行 sconnect，选择 aTrust、输入网关和用户名，再选择仅本机代理">
 
