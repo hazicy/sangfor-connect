@@ -22,7 +22,7 @@ func PromptPassword() (string, error) {
 		return "", errors.New("请在终端输入密码，或设置 SCONNECT_PASSWORD")
 	}
 	for {
-		fmt.Fprint(os.Stderr, terminal.Prompt.Text(os.Stderr, "密码（输入时不显示）："))
+		fmt.Fprint(os.Stderr, terminal.Prompt.Text(os.Stderr, "密码："))
 		b, err := term.ReadPassword(fd)
 		fmt.Fprintln(os.Stderr)
 		if err != nil {
