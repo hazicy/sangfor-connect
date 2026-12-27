@@ -3,13 +3,36 @@ package authchallenge
 import (
 	"bufio"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/term"
 )
+
+// PromptPassword reads a VPN password without terminal echo.
+func PromptPassword() (string, error) {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return "", errors.New("a terminal is required for the VPN password (or set SCONNECT_PASSWORD)")
+	}
+	for {
+		fmt.Fprint(os.Stderr, "VPN 密码 / Password: ")
+		b, err := term.ReadPassword(fd)
+		fmt.Fprintln(os.Stderr)
+		if err != nil {
+			return "", err
+		}
+		if len(b) > 0 {
+			return string(b), nil
+		}
+		fmt.Fprintln(os.Stderr, "密码不能为空，请重新输入。")
+	}
+}
 
 const defaultCaptchaTimeout = 5 * time.Minute
 

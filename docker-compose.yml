@@ -1,12 +1,21 @@
 services:
   sconnect:
-    build:
-      context: .
+    build: .
     image: sangfor-connect
-    container_name: sconnect
-    restart: unless-stopped
+    environment:
+      # Inherit from the shell, or fill in values here. Unset keys use TOML/defaults.
+      SCONNECT_PROTOCOL:       # easyconnect (default) or atrust
+      SCONNECT_SERVER_ADDRESS: # vpn.example.com
+      SCONNECT_SERVER_PORT:    # 443
+      SCONNECT_USERNAME:
+      SCONNECT_PASSWORD:
+      # Remove these two overrides to manage listeners in config.toml.
+      SCONNECT_SOCKS_BIND: ":1080"
+      SCONNECT_HTTP_BIND: ":1081"
     ports:
       - "127.0.0.1:1080:1080"
       - "127.0.0.1:1081:1081"
-    volumes:
-      - ./config.toml:/home/nonroot/config.toml
+    # Optional advanced configuration
+    # command: ["--config", "/home/nonroot/config.toml"]
+    # volumes:
+    #   - ./config.toml:/home/nonroot/config.toml:ro

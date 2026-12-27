@@ -27,9 +27,10 @@ type workerConfig struct {
 }
 
 type startupEvent struct {
-	Prompt string
-	Read   bool
-	PID    int
+	Prompt   string
+	Password bool
+	Read     bool
+	PID      int
 }
 
 func awaitReady(conn net.Conn, logPath string, cfg config.Config) error {
@@ -52,6 +53,14 @@ func awaitReady(conn net.Conn, logPath string, cfg config.Config) error {
 			fmt.Printf("  Log:    %s\n", logPath)
 			fmt.Println("Use \"sconnect status\", \"sconnect logs\", or \"sconnect stop\" to manage it.")
 			return nil
+		case event.Password:
+			password, err := authchallenge.PromptPassword()
+			if err != nil {
+				return err
+			}
+			if err = json.NewEncoder(conn).Encode(password); err != nil {
+				return err
+			}
 		case event.Read:
 			line, err := input.ReadString('\n')
 			if err != nil {
@@ -196,12 +205,26 @@ func (w *backgroundWorker) serve() {
 	}
 }
 
+type startupChallenges struct {
+	authchallenge.Handler
+	channel *startupChannel
+}
+
+func (c startupChallenges) PromptPassword() (string, error) {
+	if err := c.channel.events.Encode(startupEvent{Password: true}); err != nil {
+		return "", err
+	}
+	var password string
+	err := json.NewDecoder(c.channel.Conn).Decode(&password)
+	return password, err
+}
+
 // Challenge returns the interactive challenge handler forwarded to the starting terminal.
 func Challenge() authchallenge.Handler {
 	if worker == nil {
 		return nil
 	}
-	return authchallenge.NewCLIHandler(authchallenge.CLIOptions{Input: worker.startup, Output: worker.startup})
+	return startupChallenges{authchallenge.NewCLIHandler(authchallenge.CLIOptions{Input: worker.startup, Output: worker.startup}), worker.startup}
 }
 
 // Stop returns a channel closed when the worker is asked to stop.

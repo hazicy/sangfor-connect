@@ -1,11 +1,16 @@
 package auth
 
 import (
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+
+	"github.com/hazicy/sangfor-connect/client/authchallenge"
 )
 
 func TestLoginReturnsRefreshedCookiesForExistingSession(t *testing.T) {
@@ -28,8 +33,10 @@ func TestLoginReturnsRefreshedCookiesForExistingSession(t *testing.T) {
 
 	host := strings.TrimPrefix(server.URL, "https://")
 	session := NewSession(host, nil)
-	result, err := session.Login(nil, LoginOptions{
-		DeviceID: "0123456789abcdef0123456789abcdef",
+	prompt := &passwordPrompt{}
+	result, err := session.Login(PasswordLogin{Username: "student"}, LoginOptions{
+		ChallengeHandler: prompt,
+		DeviceID:         "0123456789abcdef0123456789abcdef",
 		Cookies: []Cookie{{
 			Host:   host,
 			Scheme: "https",
@@ -39,6 +46,9 @@ func TestLoginReturnsRefreshedCookiesForExistingSession(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("Login() error = %v", err)
+	}
+	if prompt.calls != 0 {
+		t.Fatal("valid session requested password")
 	}
 	if result.Username != "student" {
 		t.Fatalf("Username = %q, want student", result.Username)
@@ -79,5 +89,61 @@ func TestAuthInfoPreservesAuthIDAndSubType(t *testing.T) {
 	}
 	if list[0].AuthID != "1" || list[0].SubType != "default" {
 		t.Fatalf("auth info = %+v, want authId=1 subType=default", list[0])
+	}
+}
+
+type passwordPrompt struct {
+	authchallenge.Handler
+	calls int
+}
+
+func (p *passwordPrompt) PromptPassword() (string, error) {
+	p.calls++
+	return "", io.EOF
+}
+
+func TestExpiredSessionPromptsOnce(t *testing.T) {
+	for _, status := range []int{http.StatusOK, http.StatusUnauthorized, http.StatusForbidden, http.StatusBadGateway} {
+		t.Run(http.StatusText(status), func(t *testing.T) {
+			var calls atomic.Int32
+			server := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/passport/v1/public/authConfig" {
+					t.Errorf("unexpected request %s", r.URL.Path)
+					http.NotFound(w, r)
+					return
+				}
+				n := calls.Add(1)
+				_, err := r.Cookie("sid")
+				if (n == 1) != (err == nil) {
+					t.Errorf("request %d cookie: %v", n, err)
+				}
+				if n == 1 && status != http.StatusOK {
+					w.WriteHeader(status)
+					return
+				}
+				fmt.Fprint(w, `{"code":0,"data":{"isLogin":0,"authServerInfoList":[{"loginDomain":"local","authType":"auth/psw"}]}}`)
+			}))
+			defer server.Close()
+			host := strings.TrimPrefix(server.URL, "https://")
+			method, err := NewLoginMethod(LoginMethodOptions{Username: "alice", Domain: "local"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			prompt := &passwordPrompt{}
+			_, err = NewSession(host, nil).Login(method, LoginOptions{ChallengeHandler: prompt, Cookies: []Cookie{{Host: host, Scheme: "https", Name: "sid", Value: "stale"}}})
+			if status == http.StatusBadGateway {
+				if err == nil || prompt.calls != 0 || calls.Load() != 1 {
+					t.Fatalf("unexpected recovery: %v", err)
+				}
+				return
+			}
+			want := int32(1)
+			if status != http.StatusOK {
+				want++
+			}
+			if !errors.Is(err, io.EOF) || prompt.calls != 1 || calls.Load() != want {
+				t.Fatalf("requests=%d prompts=%d err=%v", calls.Load(), prompt.calls, err)
+			}
+		})
 	}
 }

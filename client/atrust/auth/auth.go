@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	mathrand "math/rand"
@@ -391,6 +392,11 @@ func (s *Session) Login(method LoginMethod, opts LoginOptions) (LoginResult, err
 	s.env = base64.StdEncoding.EncodeToString([]byte(`{"deviceId":"` + opts.DeviceID + `"}`))
 
 	isLogin, authInfoList, err := s.authConfig(false, true)
+	// Retry discovery once without stale cookies, never retry a submitted password.
+	if len(opts.Cookies) > 0 && method != nil && (errors.Is(err, ErrSessionEnded) || errors.Is(err, ErrSessionInvalid)) {
+		s.client.Jar, _ = cookiejar.New(nil)
+		isLogin, authInfoList, err = s.authConfig(false, true)
+	}
 	if err != nil {
 		return LoginResult{}, err
 	}

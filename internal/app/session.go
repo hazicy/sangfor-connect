@@ -81,7 +81,7 @@ func OpenSession(dir string, cfg config.Config) (*SessionHandle, error) {
 }
 
 // HasRecoverableATrustSession reports whether a saved aTrust session file for
-// cfg exists and contains non-empty cookies that can be reused without a password.
+// cfg exists and contains cookies worth trying. Only the gateway can confirm validity.
 func HasRecoverableATrustSession(cfg config.Config) bool {
 	if cfg.Protocol != "atrust" {
 		return false

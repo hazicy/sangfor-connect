@@ -54,17 +54,35 @@ flowchart LR
 go build -o sconnect .
 ```
 
-**Docker 运行**
+**Docker Compose**
 
-Docker 示例在容器内监听所有网卡，Compose 默认只向宿主机回环地址发布端口。同一 Docker 网络中的其他容器也可能访问代理，因此未启用认证时会看到警告。已有配置请保留，确认容器内使用 `socks_bind = ":1080"` 和 `http_bind = ":1081"`。
+只需 [docker-compose.yml](docker-compose.yml)。可直接填写网关、账号和协议，或按下面的 Bash 示例传入。默认协议为 EasyConnect。Docker 管理员可以查看容器环境变量。
 
 ```bash
-cp -n config.docker.toml.example config.toml
-# 编辑 config.toml 填入网关与账号信息后启动
-docker compose up -d
+export SCONNECT_PROTOCOL=atrust SCONNECT_SERVER_ADDRESS=vpn.example.com
+read -rp "VPN username: " SCONNECT_USERNAME
+read -rsp "VPN password: " SCONNECT_PASSWORD; echo
+export SCONNECT_USERNAME SCONNECT_PASSWORD
+docker compose up -d --build
+unset SCONNECT_USERNAME SCONNECT_PASSWORD SCONNECT_PROTOCOL SCONNECT_SERVER_ADDRESS
 ```
 
+需要高级配置时，复制 [config.toml.example](config.toml.example) 为 `config.toml`，取消 Compose 末尾 `command` 和 `volumes` 部分的注释。环境变量优先于 TOML。
+
+Compose 仅向宿主机回环地址发布端口。容器内默认监听所有网卡，同一 Docker 网络的其他容器也可能访问代理。
+
 ### 2. 首次配置
+
+在没有设置 `SCONNECT_*` 环境变量的交互终端中，直接运行 `sconnect`。按提示选择协议、输入网关（主机名或主机名:端口）、账号密码和代理范围。后台启动成功后自动保存配置，默认不保存密码，选择保存时使用明文。以后直接运行 `sconnect` 即可复用配置。已连接时可跳过下面的手动配置和启动步骤。
+
+共享仅本次生效。`--lan` 会将回环监听改为监听**所有 IPv4 网卡**，可能包括公网网卡。HTTP 无认证，请用防火墙限制来源。已禁用的代理和命令行显式指定的监听地址会保留。
+
+```bash
+sconnect stop
+sconnect start --lan --socks-port 2080 --http-port 2081
+```
+
+**手动配置**
 
 **aTrust：**
 
@@ -103,7 +121,7 @@ export https_proxy=http://127.0.0.1:1081
 export all_proxy=socks5://127.0.0.1:1080
 ```
 
-升级时请检查已有配置，显式设置的监听地址会保留。需要局域网访问时，可将 `socks_bind` 设为本机局域网地址（如 `192.168.1.10:1080`），并同时设置 `socks_user` 和 `socks_passwd`。HTTP 代理不支持认证，建议保持本机监听。
+需要局域网访问时，可将 `socks_bind` 设为本机局域网地址（如 `192.168.1.10:1080`），并同时设置 `socks_user` 和 `socks_passwd`。HTTP 代理不支持认证，建议保持本机监听。
 
 ## 配合 Clash / sing-box 分流
 

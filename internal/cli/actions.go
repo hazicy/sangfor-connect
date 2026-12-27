@@ -8,6 +8,7 @@ import (
 	"log"
 	"net"
 	"os"
+	"strings"
 
 	"github.com/hazicy/sangfor-connect/client/atrust"
 	"github.com/hazicy/sangfor-connect/internal/app"
@@ -60,15 +61,20 @@ func validateConfig(cfg config.Config) error {
 }
 
 func validateConnectConfig(cfg config.Config) error {
+	if strings.TrimSpace(cfg.ServerAddress) == "" {
+		return errors.New("missing VPN gateway: set --server or SCONNECT_SERVER_ADDRESS")
+	}
 	if cfg.Protocol == "easyconnect" {
 		if (cfg.Username == "" || cfg.Password == "") && cfg.TwfID == "" {
-			return errors.New("sconnect: missing required credentials (provide --username/--password or --twf-id)")
+			return errors.New("sconnect: missing required credentials (set SCONNECT_USERNAME and SCONNECT_PASSWORD or provide --twf-id)")
 		}
 		return nil
 	}
 
 	var primaryCredentialsPresent bool
 	switch cfg.AuthType {
+	case "":
+		primaryCredentialsPresent = cfg.Phone != "" || (cfg.Username != "" && cfg.Password != "")
 	case "auth/psw":
 		primaryCredentialsPresent = cfg.Username != "" && cfg.Password != ""
 	case "auth/smsCheckCode":
@@ -78,13 +84,13 @@ func validateConnectConfig(cfg config.Config) error {
 	}
 	debugCredentialsPresent := cfg.SID != "" && cfg.DeviceID != "" && cfg.ResourceFile != ""
 	if !primaryCredentialsPresent && !debugCredentialsPresent && !app.HasRecoverableATrustSession(cfg) {
-		return errors.New("sconnect: missing required credentials (provide --username/--password or run \"sconnect configure\")")
+		return errors.New("sconnect: missing required credentials (set SCONNECT_USERNAME and SCONNECT_PASSWORD or provide --username/--password)")
 	}
 	return nil
 }
 
 func initialize(args []string) int {
-	options, flags, err := loadStartupOptions(args, os.Environ)
+	options, _, err := loadStartupOptions(args, os.Environ)
 	if err != nil {
 		if errors.Is(err, pflag.ErrHelp) {
 			return 0
@@ -173,9 +179,7 @@ func initialize(args []string) int {
 
 	if err := validateConnectConfig(conf); err != nil {
 		fmt.Fprintln(os.Stderr, err)
-		fmt.Fprintln(os.Stderr, "Please see: https://github.com/hazicy/sangfor-connect")
-		fmt.Fprintln(os.Stderr, "\nUsage:")
-		flags.PrintDefaults()
+		fmt.Fprintln(os.Stderr, "Run sconnect --help for connection options.")
 		return 1
 	}
 	return -1

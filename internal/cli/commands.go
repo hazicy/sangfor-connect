@@ -12,11 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/hazicy/sangfor-connect/client/authchallenge"
 	"github.com/hazicy/sangfor-connect/internal/app"
 	"github.com/hazicy/sangfor-connect/internal/config"
 	"github.com/hazicy/sangfor-connect/internal/daemon"
 	"github.com/hazicy/sangfor-connect/internal/log"
-	"github.com/hazicy/sangfor-connect/internal/session"
 	"github.com/spf13/pflag"
 	"golang.org/x/term"
 )
@@ -52,24 +52,14 @@ func profileFilePath() (string, error) {
 	return filepath.Join(dir, "profile.json"), nil
 }
 
-func promptPassword() (string, error) {
-	fd := int(os.Stdin.Fd())
-	if !term.IsTerminal(fd) {
-		return "", errors.New("a terminal is required for the VPN password (or set SCONNECT_PASSWORD)")
-	}
-	fmt.Fprint(os.Stderr, "VPN password: ")
-	b, err := term.ReadPassword(fd)
-	fmt.Fprintln(os.Stderr)
-	if err != nil {
-		return "", err
-	}
-	if len(b) == 0 {
-		return "", errors.New("empty VPN password")
-	}
-	return string(b), nil
-}
-
 func initializeCommand(args []string) int {
+	if len(args) == 0 && interactiveStartup(term.IsTerminal(int(os.Stdin.Fd())), os.Environ()) {
+		if err := quickStart(); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			return 1
+		}
+		return 0
+	}
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		return initialize(args)
 	}
@@ -158,24 +148,20 @@ func runCommand(action string, args []string) error {
 		if cfg.ServerAddress == "" || cfg.Username == "" {
 			return errors.New("configure requires --server and --username")
 		}
-		profile := savedProfile{Protocol: cfg.Protocol, Server: cfg.ServerAddress, Port: cfg.ServerPort, Username: cfg.Username, Domain: cfg.LoginDomain, AuthType: cfg.AuthType}
+		profile := profileFromConfig(cfg)
 		save, _ := flags.GetBool("save-password")
 		if save && flags.Changed("password") {
 			return errors.New("choose either --save-password or --password")
 		}
 		if save {
-			profile.Password, err = promptPassword()
+			profile.Password, err = authchallenge.PromptPassword()
 			if err != nil {
 				return err
 			}
 		} else if flags.Changed("password") {
 			profile.Password = cfg.Password
 		}
-		b, err := json.Marshal(profile)
-		if err != nil {
-			return err
-		}
-		if err = session.WritePrivateFile(path, b, nil, false); err != nil {
+		if err = writeProfile(path, profile, false); err != nil {
 			return err
 		}
 		fmt.Printf("Saved VPN profile to %s\n", path)
@@ -197,8 +183,13 @@ func runCommand(action string, args []string) error {
 	if err := daemon.CheckStopped(dir); err != nil {
 		return err
 	}
-	if cfg.Password == "" && cfg.Username != "" && cfg.TwfID == "" && cfg.SID == "" && (cfg.AuthType == "" || cfg.AuthType == "auth/psw") && !app.HasRecoverableATrustSession(cfg) {
-		cfg.Password, err = promptPassword()
+	return launchProxy(dir, cfg)
+}
+
+func launchProxy(dir string, cfg config.Config) error {
+	var err error
+	if cfg.Password == "" && cfg.Username != "" && cfg.TwfID == "" && cfg.SID == "" && ((cfg.AuthType == "" && cfg.Phone == "") || cfg.AuthType == "auth/psw") && !app.HasRecoverableATrustSession(cfg) {
+		cfg.Password, err = authchallenge.PromptPassword()
 		if err != nil {
 			return err
 		}
@@ -207,7 +198,11 @@ func runCommand(action string, args []string) error {
 		return err
 	}
 	fmt.Fprintf(os.Stderr, "Starting background proxy (%s -> %s:%d)...\n", cfg.Protocol, cfg.ServerAddress, cfg.ServerPort)
-	return daemon.Launch(dir, cfg)
+	if err := daemon.Launch(dir, cfg); err != nil {
+		return err
+	}
+	printProxyAddresses(os.Stderr, cfg)
+	return nil
 }
 
 func hasProtocolArg(args []string) bool {

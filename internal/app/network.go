@@ -166,17 +166,25 @@ func newStack(conf config.Config, provider Provider, vpnClient client.Client, ip
 	return vpnTUNStack, nil
 }
 
+func listenProxy(bind string) (net.Listener, error) {
+	// A generic TCP wildcard can also accept IPv6 on dual-stack hosts.
+	if host, _, err := net.SplitHostPort(bind); err == nil && host == "0.0.0.0" {
+		return net.Listen("tcp4", bind)
+	}
+	return net.Listen("tcp", bind)
+}
+
 func startProxies(conf config.Config, vpnDialer *dial.Dialer, vpnResolver *resolve.Resolver, vpnStack stack.Stack, fail func(error)) error {
 	var err error
 	if conf.SocksBind != "" {
-		l, err := net.Listen("tcp", conf.SocksBind)
+		l, err := listenProxy(conf.SocksBind)
 		if err != nil {
 			return fmt.Errorf("SOCKS5: %w", err)
 		}
 		go service.NewSocks5Server(l, vpnDialer, vpnResolver, conf.SocksUser, conf.SocksPasswd)()
 	}
 	if conf.HTTPBind != "" {
-		l, err := net.Listen("tcp", conf.HTTPBind)
+		l, err := listenProxy(conf.HTTPBind)
 		if err != nil {
 			return fmt.Errorf("HTTP: %w", err)
 		}

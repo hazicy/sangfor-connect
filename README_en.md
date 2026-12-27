@@ -54,17 +54,35 @@ Download the binary for your platform (macOS / Linux / Windows, amd64 & arm64) f
 go build -o sconnect .
 ```
 
-**Docker**
+**Docker Compose**
 
-The Docker example listens on all container interfaces. Compose publishes ports only on host loopback. Other containers on the same network may reach the proxies, so expect warnings for unauthenticated listeners. If you already have a configuration, keep it and check that it uses `socks_bind = ":1080"` and `http_bind = ":1081"` inside Docker.
+Use [docker-compose.yml](docker-compose.yml) alone. Fill in the gateway, username and protocol there or export them as shown below in Bash. The default protocol is EasyConnect. Docker administrators can inspect container environment variables.
 
 ```bash
-cp -n config.docker.toml.example config.toml
-# Edit config.toml with your gateway and credentials
-docker compose up -d
+export SCONNECT_PROTOCOL=atrust SCONNECT_SERVER_ADDRESS=vpn.example.com
+read -rp "VPN username: " SCONNECT_USERNAME
+read -rsp "VPN password: " SCONNECT_PASSWORD; echo
+export SCONNECT_USERNAME SCONNECT_PASSWORD
+docker compose up -d --build
+unset SCONNECT_USERNAME SCONNECT_PASSWORD SCONNECT_PROTOCOL SCONNECT_SERVER_ADDRESS
 ```
 
+For advanced settings, copy [config.toml.example](config.toml.example) to `config.toml` and uncomment `command` and `volumes` in Compose. Environment variables override TOML.
+
+Compose publishes ports only on host loopback. The container listens on all interfaces so other containers on the same network may also reach the proxies.
+
 ### 2. Configure
+
+Run `sconnect` in a terminal with no arguments or `SCONNECT_*` variables. The wizard asks for the protocol, gateway (host or host:port), credentials and proxy scope. It starts the background worker and saves a profile after startup succeeds. Password storage is opt-in and uses plaintext. Run `sconnect` again to reuse the profile. Skip the manual setup below if already connected.
+
+Sharing applies to one run. `--lan` opens loopback listeners on **all IPv4 interfaces**, including public interfaces. HTTP has no authentication. Restrict access with a firewall. Disabled listeners and explicit CLI bind addresses are preserved.
+
+```bash
+sconnect stop
+sconnect start --lan --socks-port 2080 --http-port 2081
+```
+
+**Manual setup**
 
 **aTrust:**
 
@@ -103,7 +121,7 @@ export https_proxy=http://127.0.0.1:1081
 export all_proxy=socks5://127.0.0.1:1080
 ```
 
-Review existing settings on upgrade. Explicit bind addresses are preserved. For LAN access, set `socks_bind` to the host’s LAN address (e.g. `192.168.1.10:1080`) and configure both `socks_user` and `socks_passwd`. Keep HTTP on loopback since it has no authentication.
+For LAN access, set `socks_bind` to the host’s LAN address (e.g. `192.168.1.10:1080`) and configure both `socks_user` and `socks_passwd`. Keep HTTP on loopback since it has no authentication.
 
 ## Integrating with Clash / sing-box
 

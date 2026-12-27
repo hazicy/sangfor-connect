@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"net"
 	"testing"
 
 	"github.com/hazicy/sangfor-connect/client"
@@ -42,5 +43,16 @@ func TestDNSServers(t *testing.T) {
 				t.Fatalf("DNS settings = (%q, %q, %v)", p, s, enabled)
 			}
 		})
+	}
+}
+
+func TestIPv4ProxyWildcard(t *testing.T) {
+	l, err := listenProxy("0.0.0.0:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer l.Close()
+	if l.Addr().(*net.TCPAddr).IP.To4() == nil {
+		t.Fatalf("unexpected listener %s", l.Addr())
 	}
 }

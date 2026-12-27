@@ -302,8 +302,10 @@ func TestForegroundProxyBindings(t *testing.T) {
 }
 
 func TestDockerProxyBindings(t *testing.T) {
-	file := filepath.Join("..", "..", "config.docker.toml.example")
-	opt, _, err := loadStartupOptions([]string{"--config", file}, func() []string { return nil })
+	file := filepath.Join("..", "..", "config.toml.example")
+	opt, _, err := loadStartupOptions([]string{"--config", file}, func() []string {
+		return []string{"SCONNECT_SOCKS_BIND=:1080", "SCONNECT_HTTP_BIND=:1081"}
+	})
 	if err != nil {
 		t.Fatal(err)
 	}

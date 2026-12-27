@@ -31,6 +31,21 @@ func (m PasswordLogin) LoginDomain() string {
 }
 
 func (m PasswordLogin) login(s *Session, _ AuthInfo) error {
+	// Session.Login reaches this method only after the gateway rejects cached login.
+	if m.Password == "" {
+		prompt, ok := s.challengeHandler.(interface{ PromptPassword() (string, error) })
+		if !ok {
+			return fmt.Errorf("VPN password required: set SCONNECT_PASSWORD or run sconnect start in a terminal")
+		}
+		password, err := prompt.PromptPassword()
+		if err != nil {
+			return err
+		}
+		if password == "" {
+			return fmt.Errorf("empty VPN password")
+		}
+		m.Password = password
+	}
 	return s.loginAuthPsw(m.Username, m.Password, m.Domain, m.GraphCodeFile)
 }
 

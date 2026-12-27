@@ -21,6 +21,8 @@ func NewLoginMethod(options LoginMethodOptions) (LoginMethod, error) {
 			authType = "auth/psw"
 		case options.Phone != "":
 			authType = "auth/smsCheckCode"
+		case options.Username != "":
+			authType = "auth/psw"
 		}
 	}
 

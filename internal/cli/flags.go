@@ -130,6 +130,11 @@ func loadCommandOptions(args []string, environ func() []string, action string) (
 	if action == "configure" {
 		flags.Bool("save-password", false, "Prompt for and store a plaintext password in the private profile")
 	}
+	if action != "configure" {
+		flags.Bool("lan", false, "Share loopback proxies on all IPv4 interfaces for this run")
+		flags.Int("socks-port", 0, "Override the configured SOCKS5 port (1-65535)")
+		flags.Int("http-port", 0, "Override the configured HTTP port (1-65535)")
+	}
 	flags.Usage = func() {
 		printConciseUsage(flags, action)
 	}
@@ -138,7 +143,7 @@ func loadCommandOptions(args []string, environ func() []string, action string) (
 	}
 	if helpAll, _ := flags.GetBool("help-all"); helpAll {
 		fmt.Fprintln(os.Stderr, "Usage: sconnect [configure|start|status|stop|logs|logout] [options]")
-		fmt.Fprintln(os.Stderr, "Without a command, run in the foreground.")
+		fmt.Fprintln(os.Stderr, "Run sconnect alone in a terminal for guided background startup. Connection flags run in the foreground.")
 		fmt.Fprintln(os.Stderr)
 		flags.PrintDefaults()
 		return startupOptions{}, flags, pflag.ErrHelp
@@ -242,6 +247,18 @@ func loadCommandOptions(args []string, environ func() []string, action string) (
 	if logout && cfg.KeepSession && flags.Changed("keep-session") {
 		return startupOptions{}, flags, errors.New("-keep-session conflicts with -logout")
 	}
+	if action != "configure" {
+		lan, _ := flags.GetBool("lan")
+		for _, proxy := range []struct {
+			name string
+			bind *string
+		}{{"socks", &cfg.SocksBind}, {"http", &cfg.HTTPBind}} {
+			port, _ := flags.GetInt(proxy.name + "-port")
+			if err := proxyBinding(proxy.bind, lan && !flags.Changed(proxy.name+"-bind"), port, flags.Changed(proxy.name+"-port")); err != nil {
+				return startupOptions{}, flags, fmt.Errorf("%s proxy: %w", proxy.name, err)
+			}
+		}
+	}
 	zjuServerWorkaround(&cfg)
 	if err := validateConfig(cfg); err != nil {
 		return startupOptions{}, flags, err
@@ -338,7 +355,7 @@ func configKeyForFlag(name string) (string, bool) {
 		}
 	}
 	switch name {
-	case "config", "version", "help-all", "logout", "auth-info", "trust-device", "untrust-device":
+	case "lan", "socks-port", "http-port", "config", "version", "help-all", "logout", "auth-info", "trust-device", "untrust-device":
 		return "", false
 	case "server":
 		return "server_address", true
@@ -355,7 +372,7 @@ func configKeyForFlag(name string) (string, bool) {
 
 func printConciseUsage(flags *pflag.FlagSet, action string) {
 	fmt.Fprintln(os.Stderr, "Usage: sconnect [configure|start|status|stop|logs|logout] [options]")
-	fmt.Fprintln(os.Stderr, "Without a command, run in the foreground.")
+	fmt.Fprintln(os.Stderr, "Run sconnect alone in a terminal for guided background startup. Connection flags run in the foreground.")
 	fmt.Fprintln(os.Stderr, "\nCommands:")
 	fmt.Fprintln(os.Stderr, "  configure   Save default VPN profile (use --save-password to store password)")
 	fmt.Fprintln(os.Stderr, "  start       Start the proxy in the background")
@@ -366,7 +383,7 @@ func printConciseUsage(flags *pflag.FlagSet, action string) {
 
 	common := []string{
 		"protocol", "server", "port", "username", "password",
-		"socks-bind", "http-bind", "keep-session", "config", "version", "help-all",
+		"lan", "socks-port", "http-port", "socks-bind", "http-bind", "keep-session", "config", "version", "help-all",
 	}
 	if action == "configure" {
 		common = append([]string{"save-password"}, common...)
@@ -378,7 +395,7 @@ func printConciseUsage(flags *pflag.FlagSet, action string) {
 			continue
 		}
 		def := ""
-		if f.DefValue != "" && f.DefValue != "false" {
+		if f.DefValue != "" && f.DefValue != "false" && f.DefValue != "0" {
 			def = fmt.Sprintf(" (default %q)", f.DefValue)
 		}
 		fmt.Fprintf(os.Stderr, "  --%-16s %s%s\n", f.Name, f.Usage, def)

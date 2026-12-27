@@ -404,9 +404,10 @@ func (d *Dialer) refreshInterface() string {
 	return interfaceName
 }
 
-var findDefaultInterface = detectDefaultInterface
+var findDefaultInterface = DefaultInterfaceName
 
-func detectDefaultInterface() string {
+// DefaultInterfaceName returns the default IPv4 interface, or an empty string if unknown.
+func DefaultInterfaceName() string {
 	networkMonitor, err := tun.NewNetworkUpdateMonitor(logger.NOP())
 	if err != nil {
 		return ""
