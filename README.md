@@ -44,7 +44,29 @@ flowchart LR
 
 ### 1. 安装
 
-**预编译二进制（推荐）**
+**一键安装或升级**
+
+首次运行安装最新稳定版，以后重复执行同一条命令即可升级。已有后台进程需重启后才会使用新版。可设置环境变量 `SCONNECT_INSTALL_DIR` 指定安装目录。
+
+安装脚本由 jsDelivr CDN 分发，程序压缩包直接从 GitHub Releases 官方源下载。
+
+macOS / Linux
+
+```sh
+curl -fsSL https://cdn.jsdelivr.net/gh/hazicy/sangfor-connect@main/install.sh | sh
+```
+
+需要 curl 和 unzip。如果找不到命令，请将 `export PATH="$HOME/.local/bin:$PATH"` 加入 Shell 启动文件。
+
+Windows PowerShell
+
+```powershell
+irm https://cdn.jsdelivr.net/gh/hazicy/sangfor-connect@main/install.ps1 | iex
+```
+
+默认安装到 `%LOCALAPPDATA%\sconnect\bin`，自动添加到用户 PATH。如果程序正在运行，升级前请先执行 `sconnect stop`。
+
+**手动下载**
 
 前往 [GitHub Releases](https://github.com/hazicy/sangfor-connect/releases) 下载对应平台（macOS / Linux / Windows，支持 amd64 & arm64）的可执行文件并放入 `PATH`。
 

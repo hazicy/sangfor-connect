@@ -8,12 +8,16 @@ on:
       - "**/*.go"
       - "go.mod"
       - "go.sum"
+      - "install.sh"
+      - "install.ps1"
       - ".github/workflows/*.yml"
   pull_request:
     paths:
       - "**/*.go"
       - "go.mod"
       - "go.sum"
+      - "install.sh"
+      - "install.ps1"
   workflow_dispatch:
 
 permissions:
@@ -30,6 +34,23 @@ jobs:
     steps:
       - name: Checkout codebase
         uses: actions/checkout@v4
+
+      - name: Test Windows install and upgrade offline
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $env:SCONNECT_INSTALL_DIR = Join-Path $env:RUNNER_TEMP 'install test'
+          function Invoke-WebRequest($Uri, $OutFile, [switch]$UseBasicParsing) {
+            $fixture = Join-Path $env:RUNNER_TEMP 'sconnect.exe'
+            Set-Content $fixture $version
+            Compress-Archive $fixture $OutFile
+          }
+          foreach ($version in 'first', 'second') {
+            ./install.ps1
+            if ((Get-Content "$env:SCONNECT_INSTALL_DIR/sconnect.exe") -ne $version) {
+              throw 'Unexpected installed version'
+            }
+          }
 
       - name: Set up Go
         uses: actions/setup-go@v5

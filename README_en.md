@@ -44,7 +44,29 @@ flowchart LR
 
 ### 1. Install
 
-**Prebuilt Binary (Recommended)**
+**One-command install or upgrade**
+
+Run the same command again to install the latest stable release. Restart any running daemon when ready to switch versions. Set `SCONNECT_INSTALL_DIR` to override the destination.
+
+jsDelivr serves the installer, which downloads the binary archive directly from GitHub Releases.
+
+macOS / Linux
+
+```sh
+curl -fsSL https://cdn.jsdelivr.net/gh/hazicy/sangfor-connect@main/install.sh | sh
+```
+
+Requires curl and unzip. If needed, add `export PATH="$HOME/.local/bin:$PATH"` to your shell profile.
+
+Windows PowerShell
+
+```powershell
+irm https://cdn.jsdelivr.net/gh/hazicy/sangfor-connect@main/install.ps1 | iex
+```
+
+Installs to `%LOCALAPPDATA%\sconnect\bin` and updates your user PATH. Run `sconnect stop` before upgrading if the executable is in use.
+
+**Manual download**
 
 Download the binary for your platform (macOS / Linux / Windows, amd64 & arm64) from [GitHub Releases](https://github.com/hazicy/sangfor-connect/releases) and place it in your `PATH`.
 
