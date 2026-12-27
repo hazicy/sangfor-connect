@@ -5,12 +5,12 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
-	"github.com/hazicy/sangfor-connect/client/atrust/auth"
 	"net"
 	"sync"
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client"
+	"github.com/hazicy/sangfor-connect/client/atrust/auth"
 	"github.com/hazicy/sangfor-connect/internal/ipresource"
 	"github.com/hazicy/sangfor-connect/internal/log"
 )
@@ -49,6 +49,7 @@ type l3TunnelConnectCall struct {
 
 const (
 	defaultReconnectInterval = 5 * time.Second
+	tunnelDialTimeout        = 10 * time.Second
 )
 
 func NewL3Tunnel(aTrustClient *Client) (*L3Tunnel, error) {
@@ -150,7 +151,7 @@ func (t *L3Tunnel) Close() {
 	})
 }
 
-func (t *L3Tunnel) getConn(nodeGroupID string) (*l3TunnelConn, error) {
+func (t *L3Tunnel) getConn(nodeGroupID string, closed <-chan struct{}) (*l3TunnelConn, error) {
 	t.connsMu.Lock()
 	if conn := t.conns[nodeGroupID]; conn != nil {
 		t.connsMu.Unlock()
@@ -158,7 +159,17 @@ func (t *L3Tunnel) getConn(nodeGroupID string) (*l3TunnelConn, error) {
 	}
 	call := t.connectLocked(nodeGroupID, true)
 	t.connsMu.Unlock()
-	return t.waitConnectCall(call)
+	// Bound the writer, not the shared reconnect loop.
+	select {
+	case <-call.done:
+		return call.conn, call.err
+	case <-closed:
+		return nil, net.ErrClosed
+	case <-t.closeCh:
+		return nil, net.ErrClosed
+	case <-time.After(tunnelDialTimeout):
+		return nil, context.DeadlineExceeded
+	}
 }
 
 // connectLocked shares one dial and retry loop per node group. Caller holds connsMu.
@@ -175,15 +186,6 @@ func (t *L3Tunnel) connectLocked(group string, immediate bool) *l3TunnelConnectC
 	return call
 }
 
-func (t *L3Tunnel) waitConnectCall(call *l3TunnelConnectCall) (*l3TunnelConn, error) {
-	select {
-	case <-call.done:
-		return call.conn, call.err
-	case <-t.closeCh:
-		return nil, net.ErrClosed
-	}
-}
-
 func (t *L3Tunnel) connectConn(nodeGroupID string, call *l3TunnelConnectCall) error {
 	t.client.BestNodesRWMutex.RLock()
 	addr := nodeAddress(t.client.BestNodes, nodeGroupID, t.client.MajorNodeGroup)
@@ -191,7 +193,7 @@ func (t *L3Tunnel) connectConn(nodeGroupID string, call *l3TunnelConnectCall) er
 	if addr == "" {
 		return fmt.Errorf("no available node for group %s", nodeGroupID)
 	}
-	ctx, cancel := context.WithTimeout(t.client.lifecycleCtx, 10*time.Second)
+	ctx, cancel := context.WithTimeout(t.client.lifecycleCtx, tunnelDialTimeout)
 	defer cancel()
 	mgr, err := t.getConntrackMgr(nodeGroupID)
 	if err != nil {

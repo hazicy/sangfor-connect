@@ -364,3 +364,22 @@ func TestParseInterfaceDNSServers(t *testing.T) {
 		t.Fatalf("parseInterfaceDNSServers() = %v, want %v", got, want)
 	}
 }
+
+func TestExcludeIPDeduplicatesEquivalentAddresses(t *testing.T) {
+	d := &Dialer{}
+	for range 1000 {
+		d.ExcludeIP(net.IP{10, 1, 2, 3})
+		d.ExcludeIP(net.IPv4(10, 1, 2, 3))
+	}
+	d.ExcludeIP(net.IPv4(10, 1, 2, 4))
+	if !d.requireBound || len(d.excludedIPs) != 2 {
+		t.Fatalf("excluded addresses: %d", len(d.excludedIPs))
+	}
+}
+
+func TestRefreshRespectsManualBinding(t *testing.T) {
+	var refresher interface{ Refresh() string } = &Dialer{interfaceName: "manual"}
+	if name := refresher.Refresh(); name != "" {
+		t.Fatalf("unexpected refresh: %s", name)
+	}
+}

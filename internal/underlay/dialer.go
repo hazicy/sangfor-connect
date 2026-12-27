@@ -97,6 +97,11 @@ func (d *Dialer) ExcludeIP(ip net.IP) {
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()
+	for _, existing := range d.excludedIPs {
+		if existing.Equal(ip) {
+			return
+		}
+	}
 	d.excludedIPs = append(d.excludedIPs, append(net.IP(nil), ip...))
 	d.requireBound = true
 }
@@ -119,7 +124,7 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 	requireBound := d.requireBound
 	d.mu.RUnlock()
 	if autoDetect && requireBound && interfaceName == "" {
-		interfaceName = d.refreshInterface()
+		interfaceName = d.Refresh()
 		if interfaceName == "" {
 			return nil, fmt.Errorf("no usable underlay interface")
 		}
@@ -130,7 +135,7 @@ func (d *Dialer) DialContext(ctx context.Context, network, address string) (net.
 		return d.wrapCapture(conn), nil
 	}
 
-	refreshedInterface := d.refreshInterface()
+	refreshedInterface := d.Refresh()
 	if refreshedInterface == "" || refreshedInterface == interfaceName {
 		return nil, err
 	}
@@ -386,7 +391,8 @@ func detectInterface(targetAddress string) string {
 	return ""
 }
 
-func (d *Dialer) refreshInterface() string {
+// Refresh reselects the default interface when automatic detection is enabled.
+func (d *Dialer) Refresh() string {
 	d.mu.RLock()
 	autoDetect := d.autoDetect
 	d.mu.RUnlock()

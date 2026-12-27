@@ -15,6 +15,11 @@ import (
 )
 
 func TestVPNDNSFallbackPolicy(t *testing.T) {
+	t.Run("with recovery", func(t *testing.T) { testVPNDNSFallback(t, true) })
+	t.Run("without recovery", func(t *testing.T) { testVPNDNSFallback(t, false) })
+}
+
+func testVPNDNSFallback(t *testing.T, recovery bool) {
 	var b netipx.IPSetBuilder
 	b.AddPrefix(netip.MustParsePrefix("10.0.0.0/24"))
 	set, err := b.IPSet()
@@ -30,7 +35,13 @@ func TestVPNDNSFallbackPolicy(t *testing.T) {
 			return nil, errors.New("secondary failed")
 		}}}
 	defer r.Close()
-	r.ProtectVPNDomains(set, func(context.Context) bool { waits.Add(1); return true })
+	var wait func(context.Context) bool
+	var wantWaits int32
+	if recovery {
+		wait = func(context.Context) bool { waits.Add(1); return true }
+		wantWaits = 2
+	}
+	r.ProtectVPNDomains(set, wait)
 	_, _ = r.cacheFirstIP("learned.test", []net.IP{net.ParseIP("10.0.0.5")}, nil)
 	r.dnsCache.Flush()
 	for _, host := range []string{"learned.test", "host.internal.test"} {
@@ -39,7 +50,7 @@ func TestVPNDNSFallbackPolicy(t *testing.T) {
 			t.Fatalf("%s: %v", host, err)
 		}
 	}
-	if secondary.Load() != 0 || waits.Load() != 2 {
+	if secondary.Load() != 0 || waits.Load() != wantWaits {
 		t.Fatalf("secondary %d waits %d", secondary.Load(), waits.Load())
 	}
 	r.vpn.remember("other.test", net.ParseIP("10.0.1.5"))

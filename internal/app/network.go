@@ -61,11 +61,15 @@ func startNetwork(shutdown context.Context, conf config.Config, provider Provide
 		dnsResource,
 		useRemoteDNS,
 	)
-	if recovery, ok := vpnClient.(interface {
-		WaitForDNSRecovery(context.Context, net.IP) bool
-	}); ok && useRemoteDNS {
-		server := net.ParseIP(remoteDNSServer)
-		vpnResolver.ProtectVPNDomains(ipSet, func(ctx context.Context) bool { return recovery.WaitForDNSRecovery(ctx, server) })
+	if useRemoteDNS {
+		var wait func(context.Context) bool
+		if recovery, ok := vpnClient.(interface {
+			WaitForDNSRecovery(context.Context, net.IP) bool
+		}); ok {
+			server := net.ParseIP(remoteDNSServer)
+			wait = func(ctx context.Context) bool { return recovery.WaitForDNSRecovery(ctx, server) }
+		}
+		vpnResolver.ProtectVPNDomains(ipSet, wait)
 	}
 	hook.RegisterTerminalFunc("CloseResolver", func(ctx context.Context) error {
 		vpnResolver.Close()

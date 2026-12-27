@@ -1,6 +1,7 @@
 package atrust
 
 import (
+	"context"
 	"io"
 	"net"
 	"sync"
@@ -43,7 +44,10 @@ func (c *L3Conn) Write(p []byte) (n int, err error) {
 	if c.writePacket != nil {
 		err = c.writePacket(p)
 	} else {
-		err = c.l3Tunnel.processIPV4(p)
+		err = c.l3Tunnel.processIPV4(p, c.closeCh)
+		if err == net.ErrClosed || err == context.DeadlineExceeded {
+			return 0, err
+		}
 	}
 	return n, err
 }

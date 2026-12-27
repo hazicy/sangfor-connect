@@ -13,7 +13,7 @@ import (
 	"github.com/hazicy/sangfor-connect/internal/tcpip"
 )
 
-func (t *L3Tunnel) processIPV4(packet tcpip.IPv4Packet) error {
+func (t *L3Tunnel) processIPV4(packet tcpip.IPv4Packet, closed <-chan struct{}) error {
 	protocol := ""
 	port := -1
 	switch packet.Protocol() {
@@ -31,7 +31,7 @@ func (t *L3Tunnel) processIPV4(packet tcpip.IPv4Packet) error {
 
 	resource, ok := matchL3IPResource(t.resourceIndex, packet.DestinationIP(), protocol, port)
 	if ok {
-		return t.writePacket(packet, resource.AppID, resource.NodeGroupID)
+		return t.writePacket(packet, resource.AppID, resource.NodeGroupID, closed)
 	}
 
 	if port != -1 {
@@ -46,39 +46,26 @@ func matchL3IPResource(index *ipresource.Index, destination net.IP, protocol str
 	})
 }
 
-func (t *L3Tunnel) writePacket(packet tcpip.IPv4Packet, appID, nodeGroupID string) error {
+func (t *L3Tunnel) writePacket(packet tcpip.IPv4Packet, appID, nodeGroupID string, closed <-chan struct{}) error {
 	meta, err := buildPacketMeta(packet)
 	if err != nil {
 		return err
 	}
 	meta.key = connTrackKey(meta)
 
-	conn, err := t.getConn(nodeGroupID)
-	if err != nil {
-		if isClosedConnErr(err) {
-			log.Printf("Drop packet while l3-tunnel reconnects after connection failure: %v", err)
-			return nil
-		}
-		return err
-	}
 	log.DebugPrintf("l3-tunnel send packet appID=%s group=%s len=%d", appID, nodeGroupID, len(packet))
 	logPacket("send", packet)
-	err = conn.WritePacket(meta, appID, nodeGroupID, packet)
-	for retry := 0; retry < 1 && isClosedConnErr(err); retry++ {
-		// If the cached tunnel conn was closed by network flaps, evict it and retry.
-		log.Printf("Write packet failed with closed connection, evicting conn and retrying: %v", err)
+	for attempt := 0; attempt < 2; attempt++ {
+		conn, connectErr := t.getConn(nodeGroupID, closed)
+		if connectErr != nil {
+			return connectErr
+		}
+		err = conn.WritePacket(meta, appID, nodeGroupID, packet)
+		if !isClosedConnErr(err) {
+			break
+		}
 		t.evictConn(nodeGroupID, conn)
 		t.startReconnect(nodeGroupID)
-		retryConn, retryErr := t.getConn(nodeGroupID)
-		if retryErr != nil {
-			if isClosedConnErr(retryErr) {
-				err = retryErr
-				continue
-			}
-			return retryErr
-		}
-		conn = retryConn
-		err = conn.WritePacket(meta, appID, nodeGroupID, packet)
 	}
 	if isAuthTimeoutErr(err) {
 		log.Printf("Drop packet after conntrack authentication timed out: %v", err)
@@ -86,8 +73,6 @@ func (t *L3Tunnel) writePacket(packet tcpip.IPv4Packet, appID, nodeGroupID strin
 	}
 	if isClosedConnErr(err) {
 		log.Printf("Drop packet while l3-tunnel reconnect remains unavailable: %v", err)
-		t.evictConn(nodeGroupID, conn)
-		t.startReconnect(nodeGroupID)
 		return nil
 	}
 	return err

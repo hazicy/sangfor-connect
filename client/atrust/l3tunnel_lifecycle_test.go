@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/hazicy/sangfor-connect/client"
@@ -121,7 +122,7 @@ func TestGetConnCoalescesConcurrentConnects(t *testing.T) {
 	errs := make(chan error, callers)
 	for range callers {
 		go func() {
-			conn, err := tunnel.getConn("group")
+			conn, err := tunnel.getConn("group", nil)
 			results <- conn
 			errs <- err
 		}()
@@ -201,7 +202,7 @@ func TestTunnelReconnectUsesFixedIntervalUntilSuccessAndSharesResult(t *testing.
 	}
 
 	tunnel.startReconnect("group")
-	got, err := tunnel.getConn("group")
+	got, err := tunnel.getConn("group", nil)
 	if err != nil {
 		t.Fatalf("getConn() error = %v", err)
 	}
@@ -252,7 +253,7 @@ func TestReconnectDoesNotRaceForegroundConnect(t *testing.T) {
 
 	result := make(chan *l3TunnelConn, 1)
 	go func() {
-		conn, _ := tunnel.getConn("group")
+		conn, _ := tunnel.getConn("group", nil)
 		result <- conn
 	}()
 	<-started
@@ -286,7 +287,7 @@ func TestTunnelReconnectStopsWhenTunnelCloses(t *testing.T) {
 
 	result := make(chan error, 1)
 	go func() {
-		_, err := tunnel.getConn("group")
+		_, err := tunnel.getConn("group", nil)
 		result <- err
 	}()
 	<-attempted
@@ -330,7 +331,7 @@ func TestTunnelReconnectPreservesConntrackAndToken(t *testing.T) {
 		return conn, nil
 	}
 
-	conn, err := tunnel.getConn("group")
+	conn, err := tunnel.getConn("group", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -340,7 +341,7 @@ func TestTunnelReconnectPreservesConntrackAndToken(t *testing.T) {
 
 	tunnel.evictConn("group", conn)
 	tunnel.startReconnect("group")
-	reconnected, err := tunnel.getConn("group")
+	reconnected, err := tunnel.getConn("group", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +466,7 @@ func TestTunnelRecoversFromReadAndHeartbeatFailures(t *testing.T) {
 			case <-time.After(time.Second):
 				t.Fatal("failure did not establish a replacement tunnel")
 			}
-			if _, err := tunnel.getConn("group"); err != nil {
+			if _, err := tunnel.getConn("group", nil); err != nil {
 				t.Fatal(err)
 			}
 			status := client.TunnelStatus()
@@ -528,7 +529,7 @@ func testDataWriteRecovery(t *testing.T, failure error) {
 		}, nil
 	}
 
-	if err := tunnel.writePacket(packet, "app", "group"); err != nil {
+	if err := tunnel.writePacket(packet, "app", "group", nil); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -1968,4 +1969,60 @@ func (c *trackingNetConn) recordedDeadlines() []time.Time {
 	c.deadlineMu.Lock()
 	defer c.deadlineMu.Unlock()
 	return append([]time.Time(nil), c.deadlines...)
+}
+
+func TestL3WriteWaitIsPerLink(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ip := net.IPv4(198, 51, 100, 1)
+		c := newSessionTestClient()
+		c.BestNodes = map[string]string{"group": "node:443"}
+		tunnel := &L3Tunnel{
+			client: c, closeCh: make(chan struct{}),
+			resourceIndex: ipresource.New([]client.IPResource{{IPMin: ip, IPMax: ip, Protocol: "udp", PortMin: 53, PortMax: 53, NodeGroupID: "group"}}),
+			connect:       func(context.Context, string, *conntrackMgr) (*l3TunnelConn, error) { return nil, net.ErrClosed },
+		}
+		defer tunnel.Close()
+		startWrite := func() (io.Closer, <-chan error) {
+			link, _ := tunnel.NewL3Conn()
+			done := make(chan error, 1)
+			go func() {
+				n, err := link.Write(makeUDPPacket(12345, 53))
+				if n != 0 {
+					t.Errorf("reported %d bytes written", n)
+				}
+				done <- err
+			}()
+			return link, done
+		}
+		first, closed := startWrite()
+		second, timeout := startWrite()
+		defer second.Close()
+		synctest.Wait()
+		call := tunnel.connecting["group"]
+		if call == nil {
+			t.Fatal("no shared reconnect")
+		}
+		first.Close()
+		synctest.Wait()
+		select {
+		case err := <-closed:
+			if !errors.Is(err, net.ErrClosed) {
+				t.Fatal(err)
+			}
+		default:
+			t.Fatal("close did not release writer")
+		}
+		select {
+		case <-timeout:
+			t.Fatal("closing first link interrupted second")
+		default:
+		}
+		if err := <-timeout; !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("write: %v", err)
+		}
+		synctest.Wait()
+		if tunnel.connecting["group"] != call {
+			t.Fatal("writer cancelled shared reconnect")
+		}
+	})
 }

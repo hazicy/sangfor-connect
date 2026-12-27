@@ -547,6 +547,12 @@ func (c *Client) handleNetworkChange() {
 	log.Print("Tunnel recovery started: refreshing session and re-establishing streams")
 
 	c.httpClient.CloseIdleConnections()
+	if refresher, ok := c.underlayDialer.(interface{ Refresh() string }); ok {
+		if name := refresher.Refresh(); name != "" {
+			log.Printf("Underlay interface after tunnel loss: %s", name)
+		}
+	}
+
 	// Refresh the session before touching the tunnels: the gateway may have
 	// rotated the TwfID, and a stale token makes replacement streams fail.
 	updateCtx, updateCancel := context.WithTimeout(c.lifecycleCtx, 10*time.Second)
@@ -554,11 +560,6 @@ func (c *Client) handleNetworkChange() {
 		log.Warnf("Session refresh after tunnel loss failed: %v", err)
 	}
 	updateCancel()
-	if refresher, ok := c.underlayDialer.(interface{ Refresh() string }); ok {
-		if name := refresher.Refresh(); name != "" {
-			log.Printf("Underlay interface after tunnel loss: %s", name)
-		}
-	}
 
 	c.l3ConnsMu.Lock()
 	conns := make([]*L3Conn, 0, len(c.l3Conns))

@@ -206,7 +206,7 @@ func TestNodeSwitchDuringDial(t *testing.T) {
 		}
 		return conn, nil
 	}
-	conn, err := tunnel.getConn("fallback")
+	conn, err := tunnel.getConn("fallback", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

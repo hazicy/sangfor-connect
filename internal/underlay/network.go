@@ -45,7 +45,7 @@ func (d *Dialer) WatchNetwork(ctx context.Context, changed func()) {
 		}
 		name := d.InterfaceName()
 		if d.autoDetect {
-			name = d.refreshInterface()
+			name = d.Refresh()
 		}
 		current := linkKey(name)
 		if current != "" && current != previous {
