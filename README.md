@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1><img src="docs/sconnect.svg" width="380" alt="sconnect"></h1>
+<h1><img src="docs/sconnect.svg" width="320" alt="sconnect"></h1>
 
 **深信服 aTrust 与 EasyConnect 命令行客户端**
 
@@ -11,7 +11,7 @@
 
 通过本地 SOCKS5 或 HTTP 代理访问公司或校园内网，无需修改系统代理设置。
 
-<img src="docs/demo.gif" width="760" alt="运行 sconnect，选择 aTrust、输入网关和用户名，再选择仅本机代理">
+<img src="docs/demo.gif" width="640" alt="运行 sconnect，选择 aTrust、输入网关和用户名，再选择仅本机代理">
 
 </div>
 

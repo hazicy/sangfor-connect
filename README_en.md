@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1><img src="docs/sconnect.svg" width="380" alt="sconnect"></h1>
+<h1><img src="docs/sconnect.svg" width="320" alt="sconnect"></h1>
 
 **A command-line client for Sangfor aTrust and EasyConnect**
 
@@ -11,7 +11,7 @@
 
 Access your workplace or campus network through a local SOCKS5 or HTTP proxy without changing system proxy settings.
 
-<img src="docs/demo.gif" width="760" alt="Running sconnect, selecting aTrust, entering a gateway and username, and choosing a local-only proxy">
+<img src="docs/demo.gif" width="640" alt="Running sconnect, selecting aTrust, entering a gateway and username, and choosing a local-only proxy">
 
 </div>
 
